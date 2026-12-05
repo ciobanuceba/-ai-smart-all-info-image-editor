@@ -23,6 +23,10 @@ export default function PdfEditor() {
   const [textValue, setTextValue] = useState('');
   const [fontSize, setFontSize] = useState(18);
   const [textColor, setTextColor] = useState('#111111');
+  const [textBold, setTextBold] = useState(false);
+  const [textItalic, setTextItalic] = useState(false);
+  const [textUnderline, setTextUnderline] = useState(false);
+  const [textFont, setTextFont] = useState('Arial');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [downloadUrl, setDownloadUrl] = useState('');
@@ -160,7 +164,7 @@ export default function PdfEditor() {
     }
     if (tool === 'text') {
       if (!textValue.trim()) { setMessage('আগে Text box-এ লেখা লিখুন।'); return; }
-      const item = { id: uid(), page, type: 'text', x: p.x, y: p.y, w: 0.42, h: 0.07, text: textValue, fontSize: Number(fontSize) || 18, color: textColor || '#111111', bold: false };
+      const item = { id: uid(), page, type: 'text', x: p.x, y: p.y, w: 0.42, h: 0.07, text: textValue, fontSize: Number(fontSize) || 18, color: textColor || '#111111', bold: textBold, italic: textItalic, underline: textUnderline, fontFamily: textFont };
       remember([...items, item]); setSelected(item.id); setTool('select'); return;
     }
     if (tool === 'image') {
@@ -234,7 +238,7 @@ export default function PdfEditor() {
         text: originalTextValue || originalSelected.text,
         fontSize: Number(originalFontSize) || Math.max(8, Math.round(originalSelected.h * pageSize.current.height * 0.8)),
         color: originalTextColor || '#111111',
-        bold: false
+        bold: false, italic: false, underline: false, fontFamily: 'Arial'
       };
       nextItems.push(replacement);
       setSelected(replacement.id);
@@ -303,14 +307,14 @@ export default function PdfEditor() {
           const canvas = document.createElement('canvas');
           const pxFont = Math.max(12, it.fontSize * 2);
           const ctx = canvas.getContext('2d');
-          ctx.font = (it.bold ? 'bold ' : '') + pxFont + 'px Arial, sans-serif';
+          ctx.font = `${it.italic ? 'italic ' : ''}${it.bold ? 'bold ' : ''}${pxFont}px ${it.fontFamily || 'Arial'}, sans-serif`;
           const lines = String(it.text).split('\n');
           const lineHeight = pxFont * 1.25;
           const measured = Math.max(120, ...lines.map(line => ctx.measureText(line).width + 12));
           canvas.width = Math.ceil(measured); canvas.height = Math.ceil(lineHeight * lines.length + 12);
           const draw = canvas.getContext('2d');
-          draw.font = (it.bold ? 'bold ' : '') + pxFont + 'px Arial, sans-serif'; draw.fillStyle = it.color || '#111111'; draw.textBaseline = 'top';
-          lines.forEach((line, i) => draw.fillText(line, 5, 5 + i * lineHeight));
+          draw.font = `${it.italic ? 'italic ' : ''}${it.bold ? 'bold ' : ''}${pxFont}px ${it.fontFamily || 'Arial'}, sans-serif`; draw.fillStyle = it.color || '#111111'; draw.textBaseline = 'top';
+          lines.forEach((line, i) => { const y = 5 + i * lineHeight; draw.fillText(line, 5, y); if (it.underline) { const width = draw.measureText(line).width; draw.fillRect(5, y + pxFont * 0.92, width, Math.max(1, pxFont * 0.06)); } });
           const png = await out.embedPng(canvas.toDataURL('image/png'));
           target.drawImage(png, { x, y: height - yTop - h, width: w, height: h });
         }
@@ -344,13 +348,13 @@ export default function PdfEditor() {
         <button onClick={undo} disabled={!history.length}><Undo2 size={16}/> Undo</button>
         <button onClick={deleteSelected} disabled={!selected}><Trash2 size={16}/> Delete</button>
       </div>
-      {tool==='text' && <div className="pdf-text-controls"><input value={textValue} onChange={e=>setTextValue(e.target.value)} placeholder="এখানে নতুন লেখা লিখুন"/><label>Size <input type="number" min="8" max="72" value={fontSize} onChange={e=>setFontSize(e.target.value)}/></label><label>Text color <input aria-label="New text colour" type="color" value={textColor} onChange={e=>setTextColor(e.target.value)}/></label><span>লেখার রং বেছে নিয়ে তারপর পৃষ্ঠায় যেখানে বসাতে চান সেখানে ট্যাপ করুন।</span></div>}
-      {selectedItem?.type === 'text' && <div className="pdf-text-controls"><input aria-label="Selected text" value={selectedItem.text} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,text:e.target.value}:it))}/><label>Size <input type="number" min="8" max="72" value={selectedItem.fontSize || 18} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,fontSize:Number(e.target.value)||18}:it))}/></label><label>Color <input aria-label="Text colour" type="color" value={selectedItem.color || '#111111'} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,color:e.target.value}:it))}/></label><label style={{display:'inline-flex',alignItems:'center',gap:5}}>Bold <input type="checkbox" checked={!!selectedItem.bold} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,bold:e.target.checked}:it))}/></label><label>X % <input type="number" min="0" max="100" value={Math.round(selectedItem.x*100)} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,x:clamp((Number(e.target.value)||0)/100,0,1-it.w)}:it))}/></label><label>Y % <input type="number" min="0" max="100" value={Math.round(selectedItem.y*100)} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,y:clamp((Number(e.target.value)||0)/100,0,1-it.h)}:it))}/></label><span>লেখার রং, Bold ও পৃষ্ঠায় অবস্থান এখান থেকে বদলান; Preview-তে সঙ্গে সঙ্গে দেখা যাবে।</span></div>}
+      {tool==='text' && <div className="pdf-text-controls"><input value={textValue} onChange={e=>setTextValue(e.target.value)} placeholder="এখানে নতুন লেখা লিখুন"/><label>Size <input type="number" min="8" max="72" value={fontSize} onChange={e=>setFontSize(e.target.value)}/></label><label>Text color <input aria-label="New text colour" type="color" value={textColor} onChange={e=>setTextColor(e.target.value)}/></label><label>Font <select value={textFont} onChange={e=>setTextFont(e.target.value)}><option>Arial</option><option>Georgia</option><option>Times New Roman</option><option>Courier New</option><option>Verdana</option></select></label><label>Bold <input type="checkbox" checked={textBold} onChange={e=>setTextBold(e.target.checked)}/></label><label>Italic <input type="checkbox" checked={textItalic} onChange={e=>setTextItalic(e.target.checked)}/></label><label>Underline <input type="checkbox" checked={textUnderline} onChange={e=>setTextUnderline(e.target.checked)}/></label><span>লেখার রং বেছে নিয়ে তারপর পৃষ্ঠায় যেখানে বসাতে চান সেখানে ট্যাপ করুন।</span></div>}
+      {selectedItem?.type === 'text' && <div className="pdf-text-controls"><input aria-label="Selected text" value={selectedItem.text} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,text:e.target.value}:it))}/><label>Size <input type="number" min="8" max="72" value={selectedItem.fontSize || 18} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,fontSize:Number(e.target.value)||18}:it))}/></label><label>Color <input aria-label="Text colour" type="color" value={selectedItem.color || '#111111'} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,color:e.target.value}:it))}/></label><label style={{display:'inline-flex',alignItems:'center',gap:5}}>Bold <input type="checkbox" checked={!!selectedItem.bold} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,bold:e.target.checked}:it))}/></label><label>Italic <input type="checkbox" checked={!!selectedItem.italic} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,italic:e.target.checked}:it))}/></label><label>Underline <input type="checkbox" checked={!!selectedItem.underline} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,underline:e.target.checked}:it))}/></label><label>Font <select value={selectedItem.fontFamily || 'Arial'} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,fontFamily:e.target.value}:it))}><option>Arial</option><option>Georgia</option><option>Times New Roman</option><option>Courier New</option><option>Verdana</option></select></label><label>X % <input type="number" min="0" max="100" value={Math.round(selectedItem.x*100)} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,x:clamp((Number(e.target.value)||0)/100,0,1-it.w)}:it))}/></label><label>Y % <input type="number" min="0" max="100" value={Math.round(selectedItem.y*100)} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,y:clamp((Number(e.target.value)||0)/100,0,1-it.h)}:it))}/></label><span>লেখার রং, Bold ও পৃষ্ঠায় অবস্থান এখান থেকে বদলান; Preview-তে সঙ্গে সঙ্গে দেখা যাবে।</span></div>}
       <input ref={imageRef} type="file" accept="image/png,image/jpeg" hidden onChange={e=>addImage(e.target.files?.[0])}/>
       <div className="pdf-page-controls"><button onClick={()=>setPage(p=>Math.max(1,p-1))} disabled={page<=1}><ChevronLeft size={17}/></button><span>Page {page} / {pageCount}</span><button onClick={()=>setPage(p=>Math.min(pageCount,p+1))} disabled={page>=pageCount}><ChevronRight size={17}/></button><i/><button onClick={()=>setScale(s=>Math.max(.55,s-.1))}><ZoomOut size={16}/></button><span>{Math.round(scale*100)}%</span><button onClick={()=>setScale(s=>Math.min(1.8,s+.1))}><ZoomIn size={16}/></button></div>
       <div className="pdf-canvas-scroll"><div className="pdf-page-wrap" ref={wrapRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
         <canvas ref={canvasRef}/>
-        {pageItems.map(it => <div key={it.id} className={'pdf-overlay '+(selected===it.id?'is-selected':'')} style={{left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',background:it.type==='cover'?(it.color || '#ffffff'):'transparent',border: selected===it.id?'2px solid #796df2':'none',color:'#111',fontSize:Math.max(9,(it.fontSize || 18)*scale*.72)+'px',fontWeight:it.bold?'700':'400',color:it.color || '#111111'}}>{it.type==='text'?it.text:it.type==='image'?<img src={it.dataUrl} alt="Added image"/>:null}</div>)}
+        {pageItems.map(it => <div key={it.id} className={'pdf-overlay '+(selected===it.id?'is-selected':'')} style={{left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',background:it.type==='cover'?(it.color || '#ffffff'):'transparent',border: selected===it.id?'2px solid #796df2':'none',color:'#111',fontSize:Math.max(9,(it.fontSize || 18)*scale*.72)+'px',fontWeight:it.bold?'700':'400',fontStyle:it.italic?'italic':'normal',textDecoration:it.underline?'underline':'none',fontFamily:it.fontFamily || 'Arial',color:it.color || '#111111'}}>{it.type==='text'?it.text:it.type==='image'?<img src={it.dataUrl} alt="Added image"/>:null}</div>)}
         {drag?.kind==='cover'&&<div className="pdf-cover-preview" style={{left:Math.min(drag.start.x,drag.current.x)*100+'%',top:Math.min(drag.start.y,drag.current.y)*100+'%',width:Math.abs(drag.current.x-drag.start.x)*100+'%',height:Math.abs(drag.current.y-drag.start.y)*100+'%'}}/>}
       </div></div>
       <div className="pdf-editor-hint">{tool==='cover'?'আঙুল চেপে ধরে টেনে কভার আঁকুন। তৈরি হলে নিচের ডান কোণার হ্যান্ডেল টেনে আকার বদলান, মাঝখান ধরে সরান।':tool==='text'?'লেখা লিখে পৃষ্ঠায় ট্যাপ করুন।':tool==='image'?'Add image চাপুন, তারপর ছবিটি নির্বাচন করুন।':'যোগ করা লেখা/ছবি/কভার ট্যাপ করে সরান বা কপি করুন।'}</div>
