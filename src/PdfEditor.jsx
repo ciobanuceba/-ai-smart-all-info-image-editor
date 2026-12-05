@@ -159,8 +159,8 @@ export default function PdfEditor() {
           const pixel = ctx.getImageData(Math.min(canvas.width - 1, Math.max(0, Math.floor(p.x * canvas.width))), Math.min(canvas.height - 1, Math.max(0, Math.floor(p.y * canvas.height))), 1, 1).data;
           const hex = '#' + [...pixel].slice(0, 3).map(v => v.toString(16).padStart(2, '0')).join('');
           if (originalSelected) {
-            setOriginalTextColor(hex);
-            setMessage('PDF থেকে Text Color নেওয়া হয়েছে: ' + hex);
+            setOriginalCoverColor(hex);
+            setMessage('PDF থেকে Background/Cover Color নেওয়া হয়েছে: ' + hex + '। এখন Apply চাপুন।');
           } else {
             setItems(old => old.map(it => it.id === selected && it.type === 'cover' ? { ...it, color: hex } : it));
             setMessage('PDF থেকে Cover Color নেওয়া হয়েছে: ' + hex);
@@ -294,7 +294,7 @@ export default function PdfEditor() {
       };
       nextItems.push(replacement);
       setSelected(replacement.id);
-      setMessage('নির্বাচিত PDF লেখা কভার করে নতুন রঙের লেখা বসানো হয়েছে। প্রয়োজনে নতুন লেখাটি Resize করুন।');
+      setMessage('নির্বাচিত PDF লেখা Background কভার করে নতুন রঙের editable লেখা বসানো হয়েছে। প্রয়োজনে নতুন লেখাটি Resize করুন।');
     } else {
       setSelected(cover.id);
       setMessage('নির্বাচিত PDF লেখাটি কভার করা হয়েছে।');
@@ -451,13 +451,15 @@ export default function PdfEditor() {
       {originalSelected && <div className="pdf-text-controls" style={{display:'flex',flexDirection:'column',gap:10,padding:12,margin:'10px 0',border:'1px solid #52617a',borderRadius:12}}>
         <b>পুরোনো PDF লেখা পরিবর্তন</b>
         <div style={{fontSize:14,overflowWrap:'anywhere'}}>নির্বাচিত: {originalSelected.text}</div>
-        <label style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>নতুন রং <input aria-label="Existing PDF text colour" type="color" value={originalTextColor} onChange={e=>setOriginalTextColor(e.target.value)} style={{width:64,height:44}}/></label>
+        <label style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>নতুন লেখার রং <input aria-label="Existing PDF text colour" type="color" value={originalTextColor} onChange={e=>setOriginalTextColor(e.target.value)} style={{width:64,height:44}}/></label>
+        <label style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>পেছনের Background রং <input aria-label="Background cover colour" type="color" value={originalCoverColor} onChange={e=>setOriginalCoverColor(e.target.value)} style={{width:64,height:44}}/></label>
+        <button type="button" onClick={()=>{setTool('select');setSampleColorMode(true);setMessage('নির্বাচিত লেখার পাশের পরিষ্কার Background অংশে ট্যাপ করুন।')}}>PDF থেকে Background রং নিন</button>
         <label style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>লেখা <input value={originalTextValue} onChange={e=>setOriginalTextValue(e.target.value)} style={{flex:'1 1 180px',minWidth:0}}/></label>
         <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
           <button type="button" onClick={()=>applyOriginalTextEdit(false)}>রং পরিবর্তন Apply</button>
           <button type="button" onClick={()=>setOriginalSelected(null)}>Cancel</button>
         </div>
-        <small>নোট: পুরোনো লেখার ওপর একই লেখা নতুন রঙে বসানো হবে।</small>
+        <small>নোট: Apply করলে নির্বাচিত পুরোনো লেখার জায়গায় আগে Background রঙের কভার বসবে, তারপর নতুন লেখা আলাদা editable text হিসেবে যোগ হবে। একরঙা পেছনে এটি ভালো কাজ করে; ছবি/প্যাটার্নযুক্ত পেছনের অংশ স্বয়ংক্রিয়ভাবে হুবহু ফিরিয়ে আনা যায় না।</small>
       </div>}
       <input ref={imageRef} type="file" accept="image/png,image/jpeg" hidden onChange={e=>addImage(e.target.files?.[0])}/>
       <div className="pdf-page-controls"><button onClick={()=>setPage(p=>Math.max(1,p-1))} disabled={page<=1}><ChevronLeft size={17}/></button><span>Page {page} / {pageCount}</span><button onClick={()=>setPage(p=>Math.min(pageCount,p+1))} disabled={page>=pageCount}><ChevronRight size={17}/></button><i/><button onClick={()=>setScale(s=>Math.max(.55,s-.1))}><ZoomOut size={16}/></button><span>{Math.round(scale*100)}%</span><button onClick={()=>setScale(s=>Math.min(1.8,s+.1))}><ZoomIn size={16}/></button></div>
