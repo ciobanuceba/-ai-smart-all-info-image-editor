@@ -173,7 +173,7 @@ export default function PdfEditor() {
     if (tool === 'pan') {
       e.preventDefault();
       (scrollRef.current || wrapRef.current).setPointerCapture(e.pointerId);
-      setDrag({ kind: 'pan', startClientX: e.clientX, startClientY: e.clientY, startScrollLeft: scrollRef.current?.scrollLeft || 0, startScrollTop: scrollRef.current?.scrollTop || 0 });
+      setDrag({ kind: 'pan', startClientX: e.clientX, startClientY: e.clientY, startOffsetX: panOffset.x, startOffsetY: panOffset.y });
       return;
     }
     if (tool === 'cover') {
@@ -229,11 +229,10 @@ export default function PdfEditor() {
     const p = pointFromEvent(e);
     if (drag.kind === 'cover') setDrag(old => ({ ...old, current: p }));
     if (drag.kind === 'pan') {
-      const scroller = scrollRef.current;
-      if (scroller) {
-        scroller.scrollLeft = drag.startScrollLeft - (e.clientX - drag.startClientX);
-        scroller.scrollTop = drag.startScrollTop - (e.clientY - drag.startClientY);
-      }
+      setPanOffset({
+        x: drag.startOffsetX + (e.clientX - drag.startClientX),
+        y: drag.startOffsetY + (e.clientY - drag.startClientY)
+      });
     }
     if (drag.kind === 'move') {
       const next = items.map(it => it.id === drag.id ? { ...it, x: clamp(p.x - drag.offsetX, 0, 1 - it.w), y: clamp(p.y - drag.offsetY, 0, 1 - it.h) } : it);
@@ -424,7 +423,7 @@ export default function PdfEditor() {
       {selectedItem?.type === 'text' && <div className="pdf-text-controls"><input aria-label="Selected text" value={selectedItem.text} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,text:e.target.value}:it))}/><label>Size <button type="button" onClick={()=>changeSelectedSize(-1)} aria-label="Decrease text size">−</button> <input type="number" min="8" max="72" value={selectedItem.fontSize || 18} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,fontSize:clamp(Number(e.target.value)||18,8,72)}:it))}/> <button type="button" onClick={()=>changeSelectedSize(1)} aria-label="Increase text size">＋</button></label><label>Box <button type="button" onClick={()=>changeSelectedBoxSize(-0.01)} aria-label="Make text box smaller">−</button> <button type="button" onClick={()=>changeSelectedBoxSize(0.01)} aria-label="Make text box bigger">＋</button></label><div className="pdf-nudge-controls" style={{display:'inline-flex',alignItems:'center',gap:4}}><button type="button" onClick={()=>nudgeSelected(-0.005,0)} aria-label="Move text left">⬅️</button><button type="button" onClick={()=>nudgeSelected(0.005,0)} aria-label="Move text right">➡️</button><button type="button" onClick={()=>nudgeSelected(0,-0.005)} aria-label="Move text up">⬆️</button><button type="button" onClick={()=>nudgeSelected(0,0.005)} aria-label="Move text down">⬇️</button></div><label>Color <input aria-label="Text colour" type="color" value={selectedItem.color || '#111111'} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,color:e.target.value}:it))}/></label><label style={{display:'inline-flex',alignItems:'center',gap:5}}>Bold <input type="checkbox" checked={!!selectedItem.bold} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,bold:e.target.checked}:it))}/></label><label>Italic <input type="checkbox" checked={!!selectedItem.italic} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,italic:e.target.checked}:it))}/></label><label>Underline <input type="checkbox" checked={!!selectedItem.underline} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,underline:e.target.checked}:it))}/></label><label>Font <select value={selectedItem.fontFamily || 'Arial'} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,fontFamily:e.target.value}:it))}><option>Arial</option><option>Georgia</option><option>Times New Roman</option><option>Courier New</option><option>Verdana</option></select></label><label>X % <input type="number" min="0" max="100" value={Math.round(selectedItem.x*100)} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,x:clamp((Number(e.target.value)||0)/100,0,1-it.w)}:it))}/></label><label>Y % <input type="number" min="0" max="100" value={Math.round(selectedItem.y*100)} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,y:clamp((Number(e.target.value)||0)/100,0,1-it.h)}:it))}/></label><span>লেখার রং, Bold ও পৃষ্ঠায় অবস্থান এখান থেকে বদলান; Preview-তে সঙ্গে সঙ্গে দেখা যাবে।</span></div>}
       <input ref={imageRef} type="file" accept="image/png,image/jpeg" hidden onChange={e=>addImage(e.target.files?.[0])}/>
       <div className="pdf-page-controls"><button onClick={()=>setPage(p=>Math.max(1,p-1))} disabled={page<=1}><ChevronLeft size={17}/></button><span>Page {page} / {pageCount}</span><button onClick={()=>setPage(p=>Math.min(pageCount,p+1))} disabled={page>=pageCount}><ChevronRight size={17}/></button><i/><button onClick={()=>setScale(s=>Math.max(.55,s-.1))}><ZoomOut size={16}/></button><span>{Math.round(scale*100)}%</span><button onClick={()=>setScale(s=>Math.min(1.8,s+.1))}><ZoomIn size={16}/></button></div>
-      <div className="pdf-canvas-scroll" ref={scrollRef} style={{touchAction:['pan','cover','select'].includes(tool) ? 'none' : 'pan-x pan-y'}} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}><div className="pdf-page-wrap" ref={wrapRef}>
+      <div className="pdf-canvas-scroll" ref={scrollRef} style={{touchAction:['pan','cover','select'].includes(tool) ? 'none' : 'pan-x pan-y'}} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}><div className="pdf-page-wrap" ref={wrapRef} style={{transform:`translate(${panOffset.x}px, ${panOffset.y}px)`}}>
         <canvas ref={canvasRef}/>
         {pageItems.map(it => <div key={it.id} className={'pdf-overlay '+(selected===it.id?'is-selected':'')} style={{left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',background:it.type==='cover'?(it.color || '#ffffff'):'transparent',border: selected===it.id?'2px solid #796df2':'none',color:'#111',fontSize:Math.max(9,(it.fontSize || 18)*scale*.72)+'px',fontWeight:it.bold?'700':'400',fontStyle:it.italic?'italic':'normal',textDecoration:it.underline?'underline':'none',fontFamily:it.fontFamily || 'Arial',color:it.color || '#111111'}}>{it.type==='text'?it.text:it.type==='image'?<img src={it.dataUrl} alt="Added image"/>:null}</div>)}
         {drag?.kind==='cover'&&<div className="pdf-cover-preview" style={{left:Math.min(drag.start.x,drag.current.x)*100+'%',top:Math.min(drag.start.y,drag.current.y)*100+'%',width:Math.abs(drag.current.x-drag.start.x)*100+'%',height:Math.abs(drag.current.y-drag.start.y)*100+'%'}}/>}
