@@ -408,6 +408,16 @@ export default function PdfEditor() {
       h: clamp(it.h + delta * 0.65, 0.012, 1 - it.y)
     } : it));
   };
+  const moveSelectedImage = (direction) => {
+    const steps = { left: [-0.01, 0], right: [0.01, 0], up: [0, -0.01], down: [0, 0.01] };
+    const [dx, dy] = steps[direction] || [0, 0];
+    if (!selectedItem || selectedItem.type !== 'image') return;
+    setItems(old => old.map(it => it.id === selectedItem.id ? {
+      ...it,
+      x: clamp(it.x + dx, 0, 1 - it.w),
+      y: clamp(it.y + dy, 0, 1 - it.h)
+    } : it));
+  };
   const changeSelectedImageSize = (delta) => {
     if (!selectedItem || selectedItem.type !== 'image') return;
     setItems(old => old.map(it => {
@@ -449,10 +459,10 @@ export default function PdfEditor() {
       {selectedItem && <div className="pdf-selected-info">Selected: {selectedItem.type} · Page {selectedItem.page} {selectedItem.type === 'image' && <>
         <div className="pdf-image-controls" style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',margin:'10px 0'}}>
           <b>Image:</b>
-          <button type="button" onClick={()=>nudgeSelected(-0.01,0)} aria-label="Move image left">⬅️</button>
-          <button type="button" onClick={()=>nudgeSelected(0.01,0)} aria-label="Move image right">➡️</button>
-          <button type="button" onClick={()=>nudgeSelected(0,-0.01)} aria-label="Move image up">⬆️</button>
-          <button type="button" onClick={()=>nudgeSelected(0,0.01)} aria-label="Move image down">⬇️</button>
+          <button type="button" onClick={()=>moveSelectedImage('left')} aria-label="Move image left">⬅️</button>
+          <button type="button" onClick={()=>moveSelectedImage('right')} aria-label="Move image right">➡️</button>
+          <button type="button" onClick={()=>moveSelectedImage('up')} aria-label="Move image up">⬆️</button>
+          <button type="button" onClick={()=>moveSelectedImage('down')} aria-label="Move image down">⬇️</button>
           <span>Size</span>
           <button type="button" onClick={()=>changeSelectedImageSize(-0.015)} aria-label="Make image smaller">−</button>
           <button type="button" onClick={()=>changeSelectedImageSize(0.015)} aria-label="Make image bigger">＋</button>
