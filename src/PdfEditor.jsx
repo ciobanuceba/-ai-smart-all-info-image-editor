@@ -41,6 +41,8 @@ export default function PdfEditor() {
   const [originalFontSize, setOriginalFontSize] = useState(12);
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
+  const activePointers = useRef(new Map());
+  const pinchState = useRef(null);
   const inputRef = useRef(null);
   const imageRef = useRef(null);
   const pageSize = useRef({ width: 612, height: 792 });
@@ -135,6 +137,16 @@ export default function PdfEditor() {
   const [sampleColorMode, setSampleColorMode] = useState(false);
   const onPointerDown = (e) => {
     if (!pdfDoc || !wrapRef.current) return;
+    activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointers.current.size >= 2) {
+      const pts = [...activePointers.current.values()].slice(0, 2);
+      const distance = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      pinchState.current = { startDistance: Math.max(1, distance), startScale: scale };
+      setDrag(null);
+      e.preventDefault();
+      try { wrapRef.current.setPointerCapture(e.pointerId); } catch {}
+      return;
+    }
     const p = pointFromEvent(e);
     if (sampleColorMode && (selected || originalSelected)) {
       e.preventDefault();
@@ -196,6 +208,16 @@ export default function PdfEditor() {
 
   const [pendingImagePoint, setPendingImagePoint] = useState(null);
   const onPointerMove = (e) => {
+    if (activePointers.current.has(e.pointerId)) {
+      activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (pinchState.current && activePointers.current.size >= 2) {
+      const pts = [...activePointers.current.values()].slice(0, 2);
+      const distance = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      setScale(clamp(pinchState.current.startScale * distance / pinchState.current.startDistance, 0.55, 1.8));
+      e.preventDefault();
+      return;
+    }
     if (!drag || !wrapRef.current) return;
     const p = pointFromEvent(e);
     if (drag.kind === 'cover') setDrag(old => ({ ...old, current: p }));
@@ -213,7 +235,15 @@ export default function PdfEditor() {
       setItems(next);
     }
   };
-  const onPointerUp = () => {
+  const onPointerUp = (e) => {
+    if (e?.pointerId != null) activePointers.current.delete(e.pointerId);
+    if (pinchState.current) {
+      if (activePointers.current.size < 2) {
+        pinchState.current = null;
+        setDrag(null);
+      }
+      return;
+    }
     if (!drag) return;
     if (drag.kind === 'cover') {
       const x = Math.min(drag.start.x, drag.current.x), y = Math.min(drag.start.y, drag.current.y);
