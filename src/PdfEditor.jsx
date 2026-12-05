@@ -40,6 +40,7 @@ export default function PdfEditor() {
   const [originalTextColor, setOriginalTextColor] = useState('#d11f35');
   const [originalCoverColor, setOriginalCoverColor] = useState('#ffffff');
   const [originalFontSize, setOriginalFontSize] = useState(12);
+  const [originalTextBold, setOriginalTextBold] = useState(true);
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
   const scrollRef = useRef(null);
@@ -290,7 +291,7 @@ export default function PdfEditor() {
         text: originalTextValue || originalSelected.text,
         fontSize: Number(originalFontSize) || Math.max(8, Math.round(originalSelected.h * pageSize.current.height * 0.8)),
         color: originalTextColor || '#111111',
-        bold: false, italic: false, underline: false, fontFamily: 'Arial'
+        bold: originalTextBold, italic: false, underline: false, fontFamily: 'Arial'
       };
       nextItems.push(replacement);
       setSelected(replacement.id);
@@ -451,7 +452,8 @@ export default function PdfEditor() {
       {originalSelected && <div className="pdf-text-controls" style={{display:'flex',flexDirection:'column',gap:10,padding:12,margin:'10px 0',border:'1px solid #52617a',borderRadius:12}}>
         <b>পুরোনো PDF লেখা পরিবর্তন</b>
         <div style={{fontSize:14,overflowWrap:'anywhere'}}>নির্বাচিত: {originalSelected.text}</div>
-        <label style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>নতুন লেখার রং <input aria-label="Existing PDF text colour" type="color" value={originalTextColor} onChange={e=>setOriginalTextColor(e.target.value)} style={{width:64,height:44}}/></label>
+        <label style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>লেখার গাঢ় রং <input aria-label="Existing PDF text colour" type="color" value={originalTextColor} onChange={e=>setOriginalTextColor(e.target.value)} style={{width:64,height:44}}/></label>
+        <label style={{display:'flex',alignItems:'center',gap:8}}>লেখা মোটা (Bold) <input type="checkbox" checked={originalTextBold} onChange={e=>setOriginalTextBold(e.target.checked)}/></label>
         <label style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>পেছনের Background রং <input aria-label="Background cover colour" type="color" value={originalCoverColor} onChange={e=>setOriginalCoverColor(e.target.value)} style={{width:64,height:44}}/></label>
         <button type="button" onClick={()=>{setTool('select');setSampleColorMode(true);setMessage('নির্বাচিত লেখার পাশের পরিষ্কার Background অংশে ট্যাপ করুন।')}}>PDF থেকে Background রং নিন</button>
         <label style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>লেখা <input value={originalTextValue} onChange={e=>setOriginalTextValue(e.target.value)} style={{flex:'1 1 180px',minWidth:0}}/></label>
@@ -474,7 +476,8 @@ export default function PdfEditor() {
             e.stopPropagation();
             setOriginalSelected(it);
             setOriginalTextValue(it.text);
-            setOriginalTextColor('#d11f35');
+            setOriginalTextColor('#111111');
+            setOriginalTextBold(true);
             setOriginalCoverColor('#ffffff');
             setOriginalFontSize(Math.max(8, Math.round(it.h * pageSize.current.height * 0.8)));
             setSelected(null);
