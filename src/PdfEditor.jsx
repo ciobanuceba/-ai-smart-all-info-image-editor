@@ -210,7 +210,8 @@ export default function PdfEditor() {
     if (hit) {
       e.preventDefault();
       wrapRef.current.setPointerCapture(e.pointerId);
-      const nearCorner = p.x >= hit.x + hit.w - 0.035 && p.y >= hit.y + hit.h - 0.035;
+      const handleZone = hit.type === 'image' ? 0.075 : 0.035;
+      const nearCorner = p.x >= hit.x + hit.w - handleZone && p.y >= hit.y + hit.h - handleZone;
       setDrag({ kind: nearCorner ? 'resize' : 'move', id: hit.id, offsetX: p.x - hit.x, offsetY: p.y - hit.y, startX: hit.x, startY: hit.y, startW: hit.w, startH: hit.h });
     } else {
       e.preventDefault();
@@ -407,6 +408,16 @@ export default function PdfEditor() {
       h: clamp(it.h + delta * 0.65, 0.012, 1 - it.y)
     } : it));
   };
+  const changeSelectedImageSize = (delta) => {
+    if (!selectedItem || selectedItem.type !== 'image') return;
+    setItems(old => old.map(it => {
+      if (it.id !== selectedItem.id) return it;
+      const ratio = it.h / Math.max(it.w, 0.001);
+      const w = clamp(it.w + delta, 0.035, 1 - it.x);
+      const h = clamp(w * ratio, 0.025, 1 - it.y);
+      return { ...it, w, h };
+    }));
+  };
 
   return <div className="pdf-editor">
     <div className="pdf-editor-heading"><div><span className="pdf-editor-kicker">PDF WORKSPACE</span><h2>PDF Editor</h2><p>মূল PDF রেখে তার ওপর লেখা, ছবি ও whiteout যোগ করুন।</p></div>
@@ -435,7 +446,20 @@ export default function PdfEditor() {
         {drag?.kind==='cover'&&<div className="pdf-cover-preview" style={{left:Math.min(drag.start.x,drag.current.x)*100+'%',top:Math.min(drag.start.y,drag.current.y)*100+'%',width:Math.abs(drag.current.x-drag.start.x)*100+'%',height:Math.abs(drag.current.y-drag.start.y)*100+'%'}}/>}
       </div></div>
       <div className="pdf-editor-hint">{tool==='pan'?'Move PDF চালু আছে: PDF পৃষ্ঠার ওপর আঙুল রেখে টানুন, পৃষ্ঠা সরবে। সম্পাদনার জন্য Select / Move চাপুন।':tool==='cover'?'আঙুল চেপে ধরে টেনে কভার আঁকুন। তৈরি হলে নিচের ডান কোণার হ্যান্ডেল টেনে আকার বদলান, মাঝখান ধরে সরান।':tool==='text'?'লেখা লিখে পৃষ্ঠায় ট্যাপ করুন।':tool==='image'?'Add image চাপুন, তারপর ছবিটি নির্বাচন করুন।':'যোগ করা লেখা/ছবি/কভার ট্যাপ করে সরান বা কপি করুন।'}</div>
-      {selectedItem && <div className="pdf-selected-info">Selected: {selectedItem.type} · Page {selectedItem.page} {selectedItem.type === 'cover' && <>
+      {selectedItem && <div className="pdf-selected-info">Selected: {selectedItem.type} · Page {selectedItem.page} {selectedItem.type === 'image' && <>
+        <div className="pdf-image-controls" style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',margin:'10px 0'}}>
+          <b>Image:</b>
+          <button type="button" onClick={()=>nudgeSelected(-0.01,0)} aria-label="Move image left">⬅️</button>
+          <button type="button" onClick={()=>nudgeSelected(0.01,0)} aria-label="Move image right">➡️</button>
+          <button type="button" onClick={()=>nudgeSelected(0,-0.01)} aria-label="Move image up">⬆️</button>
+          <button type="button" onClick={()=>nudgeSelected(0,0.01)} aria-label="Move image down">⬇️</button>
+          <span>Size</span>
+          <button type="button" onClick={()=>changeSelectedImageSize(-0.015)} aria-label="Make image smaller">−</button>
+          <button type="button" onClick={()=>changeSelectedImageSize(0.015)} aria-label="Make image bigger">＋</button>
+          <span>কোণার গোল হ্যান্ডেল ধরেও আকার বদলান</span>
+        </div>
+      </>}
+      {selectedItem.type === 'cover' && <>
         <div className="pdf-cover-controls" style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',margin:'10px 0'}}>
           <b>Cover area:</b>
           <button type="button" onClick={()=>nudgeSelected(-0.005,0)} aria-label="Move cover left">⬅️</button>
