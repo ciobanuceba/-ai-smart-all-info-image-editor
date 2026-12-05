@@ -173,7 +173,7 @@ export default function PdfEditor() {
     if (tool === 'pan') {
       e.preventDefault();
       (scrollRef.current || wrapRef.current).setPointerCapture(e.pointerId);
-      setDrag({ kind: 'pan', startClientX: e.clientX, startClientY: e.clientY, startOffsetX: panOffset.x, startOffsetY: panOffset.y });
+      setDrag({ kind: 'pan', startClientX: e.clientX, startClientY: e.clientY, startScrollLeft: scrollRef.current?.scrollLeft || 0, startScrollTop: scrollRef.current?.scrollTop || 0 });
       return;
     }
     if (tool === 'cover') {
@@ -229,10 +229,11 @@ export default function PdfEditor() {
     const p = pointFromEvent(e);
     if (drag.kind === 'cover') setDrag(old => ({ ...old, current: p }));
     if (drag.kind === 'pan') {
-      setPanOffset({
-        x: drag.startOffsetX + (e.clientX - drag.startClientX),
-        y: drag.startOffsetY + (e.clientY - drag.startClientY)
-      });
+      const scroller = scrollRef.current;
+      if (scroller) {
+        scroller.scrollLeft = drag.startScrollLeft - (e.clientX - drag.startClientX);
+        scroller.scrollTop = drag.startScrollTop - (e.clientY - drag.startClientY);
+      }
     }
     if (drag.kind === 'move') {
       const next = items.map(it => it.id === drag.id ? { ...it, x: clamp(p.x - drag.offsetX, 0, 1 - it.w), y: clamp(p.y - drag.offsetY, 0, 1 - it.h) } : it);
