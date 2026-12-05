@@ -16,6 +16,7 @@ export default function PdfEditor() {
   const [pageCount, setPageCount] = useState(0);
   const [page, setPage] = useState(1);
   const [scale, setScale] = useState(1);
+  const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
   const [tool, setTool] = useState('select');
   const [items, setItems] = useState([]);
   const [history, setHistory] = useState([]);
@@ -118,7 +119,7 @@ export default function PdfEditor() {
       const previewBytes = bytes.slice(0);
       const loaded = await pdfjsLib.getDocument({ data: new Uint8Array(previewBytes) }).promise;
       setFile(f); setPdfBytes(exportBytes); setPdfDoc(loaded); setPageCount(loaded.numPages);
-      setPage(1); setItems([]); setHistory([]); setSelected(null);
+      setPage(1); setItems([]); setHistory([]); setSelected(null); setPanOffset({ x: 0, y: 0 });
       setOriginalTextItems([]); setOriginalSelected(null); setOriginalTextValue('');
       setMessage('PDF খোলা হয়েছে। সম্পাদনা শুরু করতে টুল নির্বাচন করুন।');
     } catch (err) {
@@ -168,6 +169,12 @@ export default function PdfEditor() {
       setSampleColorMode(false);
       return;
     }
+    if (tool === 'pan') {
+      e.preventDefault();
+      wrapRef.current.setPointerCapture(e.pointerId);
+      setDrag({ kind: 'pan', startClientX: e.clientX, startClientY: e.clientY, startOffsetX: panOffset.x, startOffsetY: panOffset.y });
+      return;
+    }
     if (tool === 'cover') {
       e.preventDefault();
       wrapRef.current.setPointerCapture(e.pointerId);
@@ -202,7 +209,7 @@ export default function PdfEditor() {
       e.preventDefault();
       wrapRef.current.setPointerCapture(e.pointerId);
       const scroller = wrapRef.current.parentElement;
-      setDrag({ kind: 'pan', startClientX: e.clientX, startClientY: e.clientY, startScrollLeft: scroller.scrollLeft, startScrollTop: scroller.scrollTop });
+      setDrag({ kind: 'pan', startClientX: e.clientX, startClientY: e.clientY, startOffsetX: panOffset.x, startOffsetY: panOffset.y });
     }
   };
 
@@ -222,9 +229,10 @@ export default function PdfEditor() {
     const p = pointFromEvent(e);
     if (drag.kind === 'cover') setDrag(old => ({ ...old, current: p }));
     if (drag.kind === 'pan') {
-      const scroller = wrapRef.current.parentElement;
-      scroller.scrollLeft = drag.startScrollLeft - (e.clientX - drag.startClientX);
-      scroller.scrollTop = drag.startScrollTop - (e.clientY - drag.startClientY);
+      setPanOffset({
+        x: drag.startOffsetX + (e.clientX - drag.startClientX),
+        y: drag.startOffsetY + (e.clientY - drag.startClientY)
+      });
     }
     if (drag.kind === 'move') {
       const next = items.map(it => it.id === drag.id ? { ...it, x: clamp(p.x - drag.offsetX, 0, 1 - it.w), y: clamp(p.y - drag.offsetY, 0, 1 - it.h) } : it);
@@ -402,6 +410,7 @@ export default function PdfEditor() {
     <>
       <div className="pdf-toolbar">
         <button className={tool==='select'?'chosen':''} onClick={()=>setTool('select')}><MousePointer2 size={16}/> Select / Move</button>
+        <button className={tool==='pan'?'chosen':''} onClick={()=>setTool('pan')}>✋ Move PDF</button>
         <button className={tool==='cover'?'chosen':''} onClick={()=>setTool('cover')}><Eraser size={16}/> Cover area</button>
         <button className={tool==='text'?'chosen':''} onClick={()=>setTool('text')}><Type size={16}/> Add text</button>
         <button className={tool==='image'?'chosen':''} onClick={()=>setTool('image')}><ImagePlus size={16}/> Add image</button>
@@ -419,7 +428,7 @@ export default function PdfEditor() {
         {pageItems.map(it => <div key={it.id} className={'pdf-overlay '+(selected===it.id?'is-selected':'')} style={{left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',background:it.type==='cover'?(it.color || '#ffffff'):'transparent',border: selected===it.id?'2px solid #796df2':'none',color:'#111',fontSize:Math.max(9,(it.fontSize || 18)*scale*.72)+'px',fontWeight:it.bold?'700':'400',fontStyle:it.italic?'italic':'normal',textDecoration:it.underline?'underline':'none',fontFamily:it.fontFamily || 'Arial',color:it.color || '#111111'}}>{it.type==='text'?it.text:it.type==='image'?<img src={it.dataUrl} alt="Added image"/>:null}</div>)}
         {drag?.kind==='cover'&&<div className="pdf-cover-preview" style={{left:Math.min(drag.start.x,drag.current.x)*100+'%',top:Math.min(drag.start.y,drag.current.y)*100+'%',width:Math.abs(drag.current.x-drag.start.x)*100+'%',height:Math.abs(drag.current.y-drag.start.y)*100+'%'}}/>}
       </div></div>
-      <div className="pdf-editor-hint">{tool==='cover'?'আঙুল চেপে ধরে টেনে কভার আঁকুন। তৈরি হলে নিচের ডান কোণার হ্যান্ডেল টেনে আকার বদলান, মাঝখান ধরে সরান।':tool==='text'?'লেখা লিখে পৃষ্ঠায় ট্যাপ করুন।':tool==='image'?'Add image চাপুন, তারপর ছবিটি নির্বাচন করুন।':'যোগ করা লেখা/ছবি/কভার ট্যাপ করে সরান বা কপি করুন।'}</div>
+      <div className="pdf-editor-hint">{tool==='pan'?'Move PDF চালু আছে: PDF পৃষ্ঠার ওপর আঙুল রেখে টানুন, পৃষ্ঠা সরবে। সম্পাদনার জন্য Select / Move চাপুন।':tool==='cover'?'আঙুল চেপে ধরে টেনে কভার আঁকুন। তৈরি হলে নিচের ডান কোণার হ্যান্ডেল টেনে আকার বদলান, মাঝখান ধরে সরান।':tool==='text'?'লেখা লিখে পৃষ্ঠায় ট্যাপ করুন।':tool==='image'?'Add image চাপুন, তারপর ছবিটি নির্বাচন করুন।':'যোগ করা লেখা/ছবি/কভার ট্যাপ করে সরান বা কপি করুন।'}</div>
       {selectedItem && <div className="pdf-selected-info">Selected: {selectedItem.type} · Page {selectedItem.page} {selectedItem.type === 'cover' && <>
         <div className="pdf-cover-controls" style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',margin:'10px 0'}}>
           <b>Cover area:</b>
