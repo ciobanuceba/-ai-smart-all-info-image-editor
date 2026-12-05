@@ -170,6 +170,20 @@ export default function PdfEditor() {
     }
   };
 
+  const moveOriginalSelection = (dx, dy) => {
+    setOriginalSelected(old => old ? {
+      ...old,
+      x: clamp(old.x + dx, 0, 1 - old.w),
+      y: clamp(old.y + dy, 0, 1 - old.h)
+    } : old);
+  };
+  const resizeOriginalSelection = (dw, dh = dw) => {
+    setOriginalSelected(old => old ? {
+      ...old,
+      w: clamp(old.w + dw, 0.008, 1 - old.x),
+      h: clamp(old.h + dh, 0.012, 1 - old.y)
+    } : old);
+  };
   const [sampleColorMode, setSampleColorMode] = useState(false);
   const onPointerDown = (e) => {
     if (!pdfDoc || !wrapRef.current) return;
@@ -486,6 +500,16 @@ export default function PdfEditor() {
       {originalSelected && <div className="pdf-text-controls" style={{display:'flex',flexDirection:'column',gap:10,padding:12,margin:'10px 0',border:'1px solid #52617a',borderRadius:12}}>
         <b>পুরোনো PDF লেখা পরিবর্তন</b>
         <div style={{fontSize:14,overflowWrap:'anywhere'}}>নির্বাচিত: {originalSelected.text}</div>
+        <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+          <b>লেখার জায়গা সরান:</b>
+          <button type="button" onClick={()=>moveOriginalSelection(-0.003,0)}>⬅️</button>
+          <button type="button" onClick={()=>moveOriginalSelection(0.003,0)}>➡️</button>
+          <button type="button" onClick={()=>moveOriginalSelection(0,-0.003)}>⬆️</button>
+          <button type="button" onClick={()=>moveOriginalSelection(0,0.003)}>⬇️</button>
+          <b>সাইজ:</b>
+          <button type="button" onClick={()=>resizeOriginalSelection(-0.004,-0.003)}>− ছোট</button>
+          <button type="button" onClick={()=>resizeOriginalSelection(0.004,0.003)}>＋ বড়</button>
+        </div>
         <label style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>লেখার গাঢ় রং <input aria-label="Existing PDF text colour" type="color" value={originalTextColor} onChange={e=>setOriginalTextColor(e.target.value)} style={{width:64,height:44}}/></label>
         <label style={{display:'flex',alignItems:'center',gap:8}}>লেখা মোটা (Bold) <input type="checkbox" checked={originalTextBold} onChange={e=>setOriginalTextBold(e.target.checked)}/></label>
         <label style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>পেছনের Background রং <input aria-label="Background cover colour" type="color" value={originalCoverColor} onChange={e=>setOriginalCoverColor(e.target.value)} style={{width:64,height:44}}/></label>
@@ -504,7 +528,7 @@ export default function PdfEditor() {
         {originalTextItems.map(it => <button
           key={it.id}
           type="button"
-          className="pdf-original-text-hit"
+          className={'pdf-original-text-hit '+(originalSelected?.id===it.id?'is-original-selected':'')}
           aria-label={'Select existing PDF text: ' + it.text}
           onClick={(e) => {
             e.stopPropagation();
@@ -517,7 +541,7 @@ export default function PdfEditor() {
             setSelected(null);
             setMessage('লেখা সিলেক্ট হয়েছে। নিচে Color বেছে Apply চাপুন।');
           }}
-          style={{position:'absolute',left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',padding:0,margin:0,border:originalSelected?.id===it.id?'2px solid #796df2':'1px solid transparent',background:'transparent',zIndex:3,touchAction:'manipulation'}}
+          style={{position:'absolute',left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',padding:0,margin:0,border:originalSelected?.id===it.id?'2px solid #796df2':'1px solid transparent',background:originalSelected?.id===it.id?'#8178ef35':'transparent',zIndex:3,touchAction:'manipulation',pointerEvents:'auto'}}
         />)}
         {pageItems.map(it => <div key={it.id} className={'pdf-overlay '+(selected===it.id?'is-selected':'')} style={{left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',background:it.type==='cover'?(it.color || '#ffffff'):'transparent',border: selected===it.id?'2px solid #796df2':'none',color:'#111',fontSize:Math.max(9,(it.fontSize || 18)*scale*.72)+'px',fontWeight:it.bold?'700':'400',fontStyle:it.italic?'italic':'normal',textDecoration:it.underline?'underline':'none',fontFamily:it.fontFamily || 'Arial',color:it.color || '#111111'}}>{it.type==='text'?it.text:it.type==='image'?<img src={it.dataUrl} alt="Added image"/>:null}</div>)}
         {drag?.kind==='cover'&&<div className="pdf-cover-preview" style={{left:Math.min(drag.start.x,drag.current.x)*100+'%',top:Math.min(drag.start.y,drag.current.y)*100+'%',width:Math.abs(drag.current.x-drag.start.x)*100+'%',height:Math.abs(drag.current.y-drag.start.y)*100+'%'}}/>}
