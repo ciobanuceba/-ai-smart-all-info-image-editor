@@ -170,6 +170,12 @@ export default function PdfEditor() {
       setSampleColorMode(false);
       return;
     }
+    if (tool === 'select' && !e.target.closest('.pdf-overlay, .pdf-original-text-hit')) {
+      e.preventDefault();
+      try { (scrollRef.current || wrapRef.current).setPointerCapture(e.pointerId); } catch {}
+      setDrag({ kind: 'pan', startClientX: e.clientX, startClientY: e.clientY, startOffsetX: panOffset.x, startOffsetY: panOffset.y });
+      return;
+    }
     if (tool === 'pan') {
       e.preventDefault();
       (scrollRef.current || wrapRef.current).setPointerCapture(e.pointerId);
