@@ -355,6 +355,15 @@ export default function PdfEditor() {
       h: clamp(it.h + delta * 0.65, 0.018, 1 - it.y)
     } : it));
   };
+  const changeSelectedCoverSize = (delta) => {
+    if (!selectedItem || selectedItem.type !== 'cover') return;
+    setItems(old => old.map(it => it.id === selectedItem.id ? {
+      ...it,
+      w: clamp(it.w + delta, 0.015, 1 - it.x),
+      h: clamp(it.h + delta * 0.65, 0.012, 1 - it.y)
+    } : it));
+  };
+
   return <div className="pdf-editor">
     <div className="pdf-editor-heading"><div><span className="pdf-editor-kicker">PDF WORKSPACE</span><h2>PDF Editor</h2><p>মূল PDF রেখে তার ওপর লেখা, ছবি ও whiteout যোগ করুন।</p></div>
       {pdfDoc && <button className="pdf-save" onClick={exportPdf} disabled={busy}><Download size={16}/>{busy ? 'Working…' : 'Save & Download'}</button>}
@@ -381,7 +390,20 @@ export default function PdfEditor() {
         {drag?.kind==='cover'&&<div className="pdf-cover-preview" style={{left:Math.min(drag.start.x,drag.current.x)*100+'%',top:Math.min(drag.start.y,drag.current.y)*100+'%',width:Math.abs(drag.current.x-drag.start.x)*100+'%',height:Math.abs(drag.current.y-drag.start.y)*100+'%'}}/>}
       </div></div>
       <div className="pdf-editor-hint">{tool==='cover'?'আঙুল চেপে ধরে টেনে কভার আঁকুন। তৈরি হলে নিচের ডান কোণার হ্যান্ডেল টেনে আকার বদলান, মাঝখান ধরে সরান।':tool==='text'?'লেখা লিখে পৃষ্ঠায় ট্যাপ করুন।':tool==='image'?'Add image চাপুন, তারপর ছবিটি নির্বাচন করুন।':'যোগ করা লেখা/ছবি/কভার ট্যাপ করে সরান বা কপি করুন।'}</div>
-      {selectedItem && <div className="pdf-selected-info">Selected: {selectedItem.type} · Page {selectedItem.page} {selectedItem.type === 'cover' && <><label style={{display:'inline-flex',alignItems:'center',gap:8,marginLeft:12}}>Cover colour <input aria-label="Cover colour" type="color" value={selectedItem.color || '#ffffff'} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,color:e.target.value}:it))}/></label><button onClick={()=>{setTool('select');setSampleColorMode(true);setMessage('PDF-এর Cover-এর বাইরের যে জায়গার রং নিতে চান, সেখানে ট্যাপ করুন।')}}>PDF থেকে রং নিন</button></>} <button onClick={deleteSelected}>Remove</button></div>}
+      {selectedItem && <div className="pdf-selected-info">Selected: {selectedItem.type} · Page {selectedItem.page} {selectedItem.type === 'cover' && <>
+        <div className="pdf-cover-controls" style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',margin:'10px 0'}}>
+          <b>Cover area:</b>
+          <button type="button" onClick={()=>nudgeSelected(-0.005,0)} aria-label="Move cover left">⬅️</button>
+          <button type="button" onClick={()=>nudgeSelected(0.005,0)} aria-label="Move cover right">➡️</button>
+          <button type="button" onClick={()=>nudgeSelected(0,-0.005)} aria-label="Move cover up">⬆️</button>
+          <button type="button" onClick={()=>nudgeSelected(0,0.005)} aria-label="Move cover down">⬇️</button>
+          <span>Size</span>
+          <button type="button" onClick={()=>changeSelectedCoverSize(-0.01)} aria-label="Make cover smaller">−</button>
+          <button type="button" onClick={()=>changeSelectedCoverSize(0.01)} aria-label="Make cover bigger">＋</button>
+          <label style={{display:'inline-flex',alignItems:'center',gap:8}}>Cover colour <input aria-label="Cover colour" type="color" value={selectedItem.color || '#ffffff'} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,color:e.target.value}:it))}/></label>
+          <button onClick={()=>{setTool('select');setSampleColorMode(true);setMessage('PDF-এর Cover-এর বাইরের যে জায়গার রং নিতে চান, সেখানে ট্যাপ করুন।')}}>PDF থেকে রং নিন</button>
+        </div>
+      </>} <button onClick={deleteSelected}>Remove</button></div>}
     </>}
     {message && <div className="pdf-editor-message">{message}</div>}
     {downloadUrl && <section className="pdf-export-preview" style={{marginTop:16,padding:12,border:'1px solid #7775',borderRadius:12}}>
