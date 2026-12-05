@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PDFDocument } from 'pdf-lib';
+import { recognize } from 'tesseract.js';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { UploadCloud, MousePointer2, Eraser, Type, ImagePlus, Copy, ClipboardPaste, Trash2, Undo2, Download, ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from 'lucide-react';
@@ -41,6 +42,7 @@ export default function PdfEditor() {
   const [originalCoverColor, setOriginalCoverColor] = useState('#ffffff');
   const [originalFontSize, setOriginalFontSize] = useState(12);
   const [originalTextBold, setOriginalTextBold] = useState(true);
+  const [ocrBusy, setOcrBusy] = useState(false);
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
   const scrollRef = useRef(null);
@@ -135,6 +137,37 @@ export default function PdfEditor() {
       x: clamp((e.clientX - rect.left) / rect.width, 0, 1),
       y: clamp((e.clientY - rect.top) / rect.height, 0, 1)
     };
+  };
+
+  const recognizeImageText = async () => {
+    if (!canvasRef.current || !pdfDoc) return;
+    setOcrBusy(true);
+    setMessage('ছবির ভেতরের লেখা খোঁজা হচ্ছে। একটু অপেক্ষা করুন…');
+    try {
+      // OCR reads the rendered PDF page, so it can detect text that is part of a scanned image.
+      const result = await recognize(canvasRef.current, 'eng+ben');
+      const words = (result.data?.words || [])
+        .filter(word => word.text && word.text.trim() && word.confidence >= 25)
+        .map((word, index) => {
+          const box = word.bbox;
+          return {
+            id: 'ocr-' + page + '-' + index,
+            text: word.text.trim(),
+            x: clamp(box.x0 / canvasRef.current.width, 0, 1),
+            y: clamp(box.y0 / canvasRef.current.height, 0, 1),
+            w: clamp((box.x1 - box.x0) / canvasRef.current.width, 0.006, 1),
+            h: clamp((box.y1 - box.y0) / canvasRef.current.height, 0.008, 0.2)
+          };
+        });
+      setOriginalTextItems(old => [...old.filter(item => !item.id.startsWith('ocr-' + page + '-')), ...words]);
+      setMessage(words.length
+        ? words.length + 'টি ছবির লেখা পাওয়া গেছে। এখন PDF-এর লেখার ওপর ট্যাপ করে Bold/Color পরিবর্তন করুন।'
+        : 'ছবির লেখা পাওয়া যায়নি। পরিষ্কার ও সোজা স্ক্যান দিয়ে চেষ্টা করুন।');
+    } catch (err) {
+      setMessage('OCR করা যায়নি। ইন্টারনেট সংযোগ দিয়ে আবার চেষ্টা করুন।');
+    } finally {
+      setOcrBusy(false);
+    }
   };
 
   const [sampleColorMode, setSampleColorMode] = useState(false);
@@ -442,6 +475,7 @@ export default function PdfEditor() {
         <button className={tool==='cover'?'chosen':''} onClick={()=>setTool('cover')}><Eraser size={16}/> Cover area</button>
         <button className={tool==='text'?'chosen':''} onClick={()=>setTool('text')}><Type size={16}/> Add text</button>
         <button className={tool==='image'?'chosen':''} onClick={()=>setTool('image')}><ImagePlus size={16}/> Add image</button>
+        <button type="button" onClick={recognizeImageText} disabled={ocrBusy}>{ocrBusy ? 'ছবি পড়া হচ্ছে…' : 'ছবির লেখা খুঁজুন (OCR)'}</button>
         <button onClick={copySelected} disabled={!selected}><Copy size={16}/> Copy</button>
         <button onClick={pasteItem} disabled={!clipboard}><ClipboardPaste size={16}/> Paste</button>
         <button onClick={undo} disabled={!history.length}><Undo2 size={16}/> Undo</button>
@@ -481,7 +515,7 @@ export default function PdfEditor() {
             setOriginalCoverColor('#ffffff');
             setOriginalFontSize(Math.max(8, Math.round(it.h * pageSize.current.height * 0.8)));
             setSelected(null);
-            setMessage('পুরোনো লেখা সিলেক্ট হয়েছে। নিচে Color বেছে Apply চাপুন।');
+            setMessage('লেখা সিলেক্ট হয়েছে। নিচে Color বেছে Apply চাপুন।');
           }}
           style={{position:'absolute',left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',padding:0,margin:0,border:originalSelected?.id===it.id?'2px solid #796df2':'1px solid transparent',background:'transparent',zIndex:3,touchAction:'manipulation'}}
         />)}
