@@ -245,7 +245,8 @@ export default function PdfEditor() {
       const pageW = canvasRef.current?.clientWidth || 600;
       const pageH = canvasRef.current?.clientHeight || 800;
       const measuredW = Math.max(...lines.map(line => measure.measureText(line).width), 1) + 12;
-      const item = { id: uid(), page, type: 'text', x: p.x, y: p.y, w: clamp(measuredW / pageW, 0.035, 0.92), h: clamp((lines.length * size * scale * .9 + 8) / pageH, 0.025, 0.35), text: textValue, fontSize: size, color: textColor || '#111111', bold: textBold, italic: textItalic, underline: textUnderline, fontFamily: textFont };
+      const textW = clamp(measuredW / pageW, 0.035, 0.92);
+      const item = { id: uid(), page, type: 'text', x: (1 - textW) / 2, y: p.y, w: textW, h: clamp((lines.length * size * scale * .9 + 8) / pageH, 0.025, 0.35), text: textValue, fontSize: size, color: textColor || '#111111', bold: textBold, italic: textItalic, underline: textUnderline, fontFamily: textFont };
       remember([...items, item]); setSelected(item.id); setTool('select'); return;
     }
     if (tool === 'image') {
