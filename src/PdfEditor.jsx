@@ -360,9 +360,15 @@ export default function PdfEditor() {
     });
     const img = new Image();
     img.onload = () => {
-      const w = 0.24, h = Math.min(0.24 * img.height / img.width, 0.55);
+      // Keep the image box tight to the image's real aspect ratio (including PDF page proportions).
+      const pageW = pageSize.current.width || 612;
+      const pageH = pageSize.current.height || 792;
+      let w = 0.24;
+      let h = w * (img.height / img.width) * (pageW / pageH);
+      // Fit unusually tall images inside the page without adding empty space inside the box.
+      if (h > 0.8) { w *= 0.8 / h; h = 0.8; }
       const item = { id: uid(), page, type: 'image', x: clamp(pendingImagePoint.x, 0, 1-w), y: clamp(pendingImagePoint.y, 0, 1-h), w, h, dataUrl, mime: f.type };
-      remember([...items, item]); setSelected(item.id); setTool('select'); setPendingImagePoint(null); setMessage('ছবি যোগ হয়েছে। প্রয়োজন হলে টেনে সরান।');
+      remember([...items, item]); setSelected(item.id); setTool('select'); setPendingImagePoint(null); setMessage('ছবি যোগ হয়েছে। বর্ডার ছবির সঠিক সাইজে থাকবে।');
     };
     img.onerror = () => setMessage('ছবিটি খোলা যায়নি।');
     img.src = dataUrl;
@@ -543,7 +549,7 @@ export default function PdfEditor() {
           }}
           style={{position:'absolute',left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',padding:0,margin:0,border:originalSelected?.id===it.id?'2px solid #796df2':'1px solid transparent',background:originalSelected?.id===it.id?'#8178ef35':'transparent',zIndex:3,touchAction:'manipulation',pointerEvents:'auto'}}
         />)}
-        {pageItems.map(it => <div key={it.id} className={'pdf-overlay '+(selected===it.id?'is-selected':'')} style={{left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',background:it.type==='cover'?(it.color || '#ffffff'):'transparent',border: selected===it.id?'2px solid #796df2':'none',color:'#111',fontSize:Math.max(9,(it.fontSize || 18)*scale*.72)+'px',fontWeight:it.bold?'700':'400',fontStyle:it.italic?'italic':'normal',textDecoration:it.underline?'underline':'none',fontFamily:it.fontFamily || 'Arial',color:it.color || '#111111'}}>{it.type==='text'?it.text:it.type==='image'?<img src={it.dataUrl} alt="Added image"/>:null}</div>)}
+        {pageItems.map(it => <div key={it.id} className={'pdf-overlay '+(it.type==='image'?'pdf-overlay-image ':'')+(selected===it.id?'is-selected':'')} style={{left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',background:it.type==='cover'?(it.color || '#ffffff'):'transparent',border:'none',padding:it.type==='image'?0:2,color:'#111',fontSize:Math.max(9,(it.fontSize || 18)*scale*.72)+'px',fontWeight:it.bold?'700':'400',fontStyle:it.italic?'italic':'normal',textDecoration:it.underline?'underline':'none',fontFamily:it.fontFamily || 'Arial',color:it.color || '#111111'}}>{it.type==='text'?it.text:it.type==='image'?<img src={it.dataUrl} alt="Added image"/>:null}</div>)}
         {drag?.kind==='cover'&&<div className="pdf-cover-preview" style={{left:Math.min(drag.start.x,drag.current.x)*100+'%',top:Math.min(drag.start.y,drag.current.y)*100+'%',width:Math.abs(drag.current.x-drag.start.x)*100+'%',height:Math.abs(drag.current.y-drag.start.y)*100+'%'}}/>}
       </div></div>
       <div className="pdf-editor-hint">{tool==='pan'?'Move PDF চালু আছে: PDF পৃষ্ঠার ওপর আঙুল রেখে টানুন, পৃষ্ঠা সরবে। সম্পাদনার জন্য Select / Move চাপুন।':tool==='cover'?'আঙুল চেপে ধরে টেনে কভার আঁকুন। তৈরি হলে নিচের ডান কোণার হ্যান্ডেল টেনে আকার বদলান, মাঝখান ধরে সরান।':tool==='text'?'লেখা লিখে পৃষ্ঠায় ট্যাপ করুন।':tool==='image'?'Add image চাপুন, তারপর ছবিটি নির্বাচন করুন।':'যোগ করা লেখা/ছবি/কভার ট্যাপ করে সরান বা কপি করুন।'}</div>
