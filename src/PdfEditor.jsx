@@ -50,6 +50,9 @@ export default function PdfEditor() {
   const pinchState = useRef(null);
   const inputRef = useRef(null);
   const imageRef = useRef(null);
+  const signatureCanvasRef = useRef(null);
+  const signatureDrawing = useRef(false);
+  const [showSignaturePad, setShowSignaturePad] = useState(false);
   const pageSize = useRef({ width: 612, height: 792 });
   const pageItems = useMemo(() => items.filter(x => x.page === page), [items, page]);
 
@@ -353,6 +356,46 @@ export default function PdfEditor() {
     setOriginalTextValue('');
   };
 
+  const startSignature = (e) => {
+    const canvas = signatureCanvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const ctx = canvas.getContext('2d');
+    const x = (e.clientX - rect.left) * canvas.width / rect.width;
+    const y = (e.clientY - rect.top) * canvas.height / rect.height;
+    signatureDrawing.current = true;
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    ctx.beginPath(); ctx.moveTo(x, y); e.preventDefault();
+  };
+  const drawSignature = (e) => {
+    if (!signatureDrawing.current || !signatureCanvasRef.current) return;
+    const canvas = signatureCanvasRef.current;
+    const rect = canvas.getBoundingClientRect();
+    const ctx = canvas.getContext('2d');
+    ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111111';
+    ctx.lineTo((e.clientX - rect.left) * canvas.width / rect.width, (e.clientY - rect.top) * canvas.height / rect.height);
+    ctx.stroke(); e.preventDefault();
+  };
+  const stopSignature = () => { signatureDrawing.current = false; };
+  const clearSignature = () => {
+    const canvas = signatureCanvasRef.current;
+    if (canvas) canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+  };
+  const addSignatureToPdf = () => {
+    const canvas = signatureCanvasRef.current;
+    if (!canvas) return;
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    if (!pixels.some((v, i) => i % 4 === 3 && v > 0)) { setMessage('আগে বক্সের ভেতরে আঙুল দিয়ে স্বাক্ষর আঁকুন।'); return; }
+    const dataUrl = canvas.toDataURL('image/png');
+    const pageW = pageSize.current.width || 612;
+    const pageH = pageSize.current.height || 792;
+    const w = 0.28;
+    const h = Math.min(0.12, w * (canvas.height / canvas.width) * (pageW / pageH));
+    const item = { id: uid(), page, type: 'image', x: 0.36, y: 0.78, w, h, dataUrl, mime: 'image/png' };
+    remember([...items, item]); setSelected(item.id); setTool('select'); setShowSignaturePad(false);
+    setMessage('স্বাক্ষর PDF-এ যোগ হয়েছে। পৃষ্ঠায় ট্যাপ করে জায়গা ঠিক করুন, তারপর Save & Download চাপুন।');
+  };
+
   const addImage = async (f) => {
     if (!f || !pendingImagePoint) return;
     if (!f.type.startsWith('image/')) { setMessage('একটি image ফাইল নির্বাচন করুন।'); return; }
@@ -496,12 +539,23 @@ export default function PdfEditor() {
         <button className={tool==='cover'?'chosen':''} onClick={()=>setTool('cover')}><Eraser size={16}/> Cover area</button>
         <button className={tool==='text'?'chosen':''} onClick={()=>setTool('text')}><Type size={16}/> Add text</button>
         <button className={tool==='image'?'chosen':''} onClick={()=>setTool('image')}><ImagePlus size={16}/> Add image</button>
+        <button type="button" onClick={()=>setShowSignaturePad(v=>!v)}>✍️ Draw Signature</button>
         <button type="button" onClick={recognizeImageText} disabled={ocrBusy}>{ocrBusy ? 'ছবি পড়া হচ্ছে…' : 'ছবির লেখা খুঁজুন (OCR)'}</button>
         <button onClick={copySelected} disabled={!selected}><Copy size={16}/> Copy</button>
         <button onClick={pasteItem} disabled={!clipboard}><ClipboardPaste size={16}/> Paste</button>
         <button onClick={undo} disabled={!history.length}><Undo2 size={16}/> Undo</button>
         <button onClick={deleteSelected} disabled={!selected}><Trash2 size={16}/> Delete</button>
       </div>
+      {showSignaturePad && <div className="pdf-text-controls" style={{display:'flex',flexDirection:'column',gap:10,padding:12,margin:'10px 0',border:'1px solid #52617a',borderRadius:12}}>
+        <b>✍️ Draw Signature — আঙুল দিয়ে স্বাক্ষর করুন</b>
+        <canvas ref={signatureCanvasRef} width={900} height={270} style={{width:'100%',height:150,background:'#ffffff',border:'1px solid #8b96a8',borderRadius:8,touchAction:'none'}} onPointerDown={startSignature} onPointerMove={drawSignature} onPointerUp={stopSignature} onPointerCancel={stopSignature}/>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+          <button type="button" onClick={clearSignature}>Clear</button>
+          <button type="button" onClick={addSignatureToPdf}>Add Signature to PDF</button>
+          <button type="button" onClick={()=>setShowSignaturePad(false)}>Cancel</button>
+        </div>
+        <small>স্বাক্ষর যোগ হওয়ার পর পৃষ্ঠায় সেটি সরানো/ছোট-বড় করা যাবে।</small>
+      </div>}
       {tool==='text' && <div className="pdf-text-controls"><input value={textValue} onChange={e=>setTextValue(e.target.value)} placeholder="এখানে নতুন লেখা লিখুন"/><label>Size <input type="number" min="8" max="72" value={fontSize} onChange={e=>setFontSize(e.target.value)}/></label><label>Text color <input aria-label="New text colour" type="color" value={textColor} onChange={e=>setTextColor(e.target.value)}/></label><label>Font <select value={textFont} onChange={e=>setTextFont(e.target.value)}><option>Arial</option><option>Georgia</option><option>Times New Roman</option><option>Courier New</option><option>Verdana</option></select></label><label>Bold <input type="checkbox" checked={textBold} onChange={e=>setTextBold(e.target.checked)}/></label><label>Italic <input type="checkbox" checked={textItalic} onChange={e=>setTextItalic(e.target.checked)}/></label><label>Underline <input type="checkbox" checked={textUnderline} onChange={e=>setTextUnderline(e.target.checked)}/></label><span>লেখার রং বেছে নিয়ে তারপর পৃষ্ঠায় যেখানে বসাতে চান সেখানে ট্যাপ করুন।</span></div>}
       {selectedItem?.type === 'text' && <div className="pdf-text-controls"><input aria-label="Selected text" value={selectedItem.text} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,text:e.target.value}:it))}/><label>Size <button type="button" onClick={()=>changeSelectedSize(-1)} aria-label="Decrease text size">−</button> <input type="number" min="8" max="72" value={selectedItem.fontSize || 18} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,fontSize:clamp(Number(e.target.value)||18,8,72)}:it))}/> <button type="button" onClick={()=>changeSelectedSize(1)} aria-label="Increase text size">＋</button></label><label>Box <button type="button" onClick={()=>changeSelectedBoxSize(-0.01)} aria-label="Make text box smaller">−</button> <button type="button" onClick={()=>changeSelectedBoxSize(0.01)} aria-label="Make text box bigger">＋</button></label><div className="pdf-nudge-controls" style={{display:'inline-flex',alignItems:'center',gap:4}}><button type="button" onClick={()=>nudgeSelected(-0.005,0)} aria-label="Move text left">⬅️</button><button type="button" onClick={()=>nudgeSelected(0.005,0)} aria-label="Move text right">➡️</button><button type="button" onClick={()=>nudgeSelected(0,-0.005)} aria-label="Move text up">⬆️</button><button type="button" onClick={()=>nudgeSelected(0,0.005)} aria-label="Move text down">⬇️</button></div><label>Color <input aria-label="Text colour" type="color" value={selectedItem.color || '#111111'} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,color:e.target.value}:it))}/></label><label style={{display:'inline-flex',alignItems:'center',gap:5}}>Bold <input type="checkbox" checked={!!selectedItem.bold} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,bold:e.target.checked}:it))}/></label><label>Italic <input type="checkbox" checked={!!selectedItem.italic} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,italic:e.target.checked}:it))}/></label><label>Underline <input type="checkbox" checked={!!selectedItem.underline} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,underline:e.target.checked}:it))}/></label><label>Font <select value={selectedItem.fontFamily || 'Arial'} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,fontFamily:e.target.value}:it))}><option>Arial</option><option>Georgia</option><option>Times New Roman</option><option>Courier New</option><option>Verdana</option></select></label><label>X % <input type="number" min="0" max="100" value={Math.round(selectedItem.x*100)} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,x:clamp((Number(e.target.value)||0)/100,0,1-it.w)}:it))}/></label><label>Y % <input type="number" min="0" max="100" value={Math.round(selectedItem.y*100)} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,y:clamp((Number(e.target.value)||0)/100,0,1-it.h)}:it))}/></label><span>লেখার রং, Bold ও পৃষ্ঠায় অবস্থান এখান থেকে বদলান; Preview-তে সঙ্গে সঙ্গে দেখা যাবে।</span></div>}
       {originalSelected && <div className="pdf-text-controls" style={{display:'flex',flexDirection:'column',gap:10,padding:12,margin:'10px 0',border:'1px solid #52617a',borderRadius:12}}>
