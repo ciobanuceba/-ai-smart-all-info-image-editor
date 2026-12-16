@@ -200,6 +200,9 @@ export default function PdfEditor() {
       try { (scrollRef.current || wrapRef.current).setPointerCapture(e.pointerId); } catch {}
       return;
     }
+    // Existing-PDF text has its own click handler and selection panel.
+    // Do not let the parent canvas pointer handler also treat it as an added overlay.
+    if (e.target.closest('.pdf-original-text-hit')) return;
     const p = pointFromEvent(e);
     if (sampleColorMode && (selected || originalSelected)) {
       e.preventDefault();
@@ -260,6 +263,8 @@ export default function PdfEditor() {
     const hit = [...pageItems].reverse().find(it => p.x >= it.x && p.x <= it.x + it.w && p.y >= it.y && p.y <= it.y + it.h);
     setSelected(hit?.id || null);
     if (hit) {
+      // Selecting an added text/image/cover must close the old-PDF text editor.
+      setOriginalSelected(null);
       e.preventDefault();
       wrapRef.current.setPointerCapture(e.pointerId);
       const handleZone = hit.type === 'image' ? 0.075 : 0.035;
