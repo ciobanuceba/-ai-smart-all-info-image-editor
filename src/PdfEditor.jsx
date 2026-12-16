@@ -21,6 +21,7 @@ export default function PdfEditor() {
   const [tool, setTool] = useState('select');
   const [items, setItems] = useState([]);
   const [history, setHistory] = useState([]);
+  const [redoHistory, setRedoHistory] = useState([]);
   const [selected, setSelected] = useState(null);
   const [textValue, setTextValue] = useState('');
   const [fontSize, setFontSize] = useState(18);
@@ -109,6 +110,7 @@ export default function PdfEditor() {
 
   const remember = (next) => {
     setHistory(old => [...old.slice(-29), items]);
+    setRedoHistory([]);
     setItems(next);
   };
 
@@ -126,7 +128,7 @@ export default function PdfEditor() {
       const previewBytes = bytes.slice(0);
       const loaded = await pdfjsLib.getDocument({ data: new Uint8Array(previewBytes) }).promise;
       setFile(f); setPdfBytes(exportBytes); setPdfDoc(loaded); setPageCount(loaded.numPages);
-      setPage(1); setItems([]); setHistory([]); setSelected(null); setPanOffset({ x: 0, y: 0 });
+      setPage(1); setItems([]); setHistory([]); setRedoHistory([]); setSelected(null); setPanOffset({ x: 0, y: 0 });
       setOriginalTextItems([]); setOriginalSelected(null); setOriginalTextValue('');
       setMessage('PDF খোলা হয়েছে। সম্পাদনা শুরু করতে টুল নির্বাচন করুন।');
     } catch (err) {
@@ -439,7 +441,19 @@ export default function PdfEditor() {
   };
   const undo = () => {
     if (!history.length) return;
-    setItems(history[history.length - 1]); setHistory(old => old.slice(0, -1)); setSelected(null);
+    setRedoHistory(old => [...old.slice(-29), items]);
+    setItems(history[history.length - 1]);
+    setHistory(old => old.slice(0, -1));
+    setSelected(null);
+    setOriginalSelected(null);
+  };
+  const redo = () => {
+    if (!redoHistory.length) return;
+    setHistory(old => [...old.slice(-29), items]);
+    setItems(redoHistory[redoHistory.length - 1]);
+    setRedoHistory(old => old.slice(0, -1));
+    setSelected(null);
+    setOriginalSelected(null);
   };
 
   const exportPdf = async () => {
@@ -580,6 +594,7 @@ export default function PdfEditor() {
         <button onClick={copySelected} disabled={!selected}><Copy size={16}/> Copy</button>
         <button onClick={pasteItem} disabled={!clipboard}><ClipboardPaste size={16}/> Paste</button>
         <button onClick={undo} disabled={!history.length}><Undo2 size={16}/> Undo</button>
+        <button onClick={redo} disabled={!redoHistory.length}>↪️ Redo</button>
         <button onClick={deleteSelected} disabled={!selected}><Trash2 size={16}/> Delete</button>
       </div>
       {showSignaturePad && <div className="pdf-text-controls" style={{display:'flex',flexDirection:'column',gap:10,padding:12,margin:'10px 0',border:'1px solid #52617a',borderRadius:12}}>
