@@ -17,7 +17,7 @@
 .pdf-original-text-hit{position:absolute;pointer-events:auto;background:transparent;border:1px solid transparent;border-radius:2px;cursor:text;touch-action:manipulation}
 .pdf-original-text-hit:hover{background:#9a91ff18;border-color:#9a91ff66}
 .pdf-original-text-hit.is-original-selected{background:#8178ef35;border:2px solid #a49aff;box-shadow:0 0 0 1px #0c1422}
-.pdf-overlay{z-index:2}
+.pdf-overlay{z-index:4;pointer-events:auto;cursor:move}.pdf-overlay.is-selected{z-index:5}
 .pdf-original-controls{padding:10px;border:1px solid #514b87;border-radius:9px;background:#191f39}
 .pdf-original-controls>b{color:#d8d2ff}
 .pdf-original-controls button{padding:8px 10px;border:1px solid #514b87;border-radius:7px;background:#302e5b;color:#fff;font-size:11px;cursor:pointer}
