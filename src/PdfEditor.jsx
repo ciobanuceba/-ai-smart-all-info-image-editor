@@ -202,7 +202,7 @@ export default function PdfEditor() {
     }
     // Existing-PDF text has its own click handler and selection panel.
     // Do not let the parent canvas pointer handler also treat it as an added overlay.
-    if (e.target.closest('.pdf-original-text-hit')) return;
+    if (tool === 'select' && e.target.closest('.pdf-original-text-hit')) return;
     const p = pointFromEvent(e);
     if (sampleColorMode && (selected || originalSelected)) {
       e.preventDefault();
@@ -573,7 +573,7 @@ export default function PdfEditor() {
         <button className={tool==='select'?'chosen':''} onClick={()=>setTool('select')}><MousePointer2 size={16}/> Select / Move</button>
         <button className={tool==='pan'?'chosen':''} onClick={()=>setTool('pan')}>✋ Move PDF</button>
         <button className={tool==='cover'?'chosen':''} onClick={()=>setTool('cover')}><Eraser size={16}/> Cover area</button>
-        <button className={tool==='text'?'chosen':''} onClick={()=>setTool('text')}><Type size={16}/> Add text</button>
+        <button className={tool==='text'?'chosen':''} onClick={()=>{setTool('text');setOriginalSelected(null);setOriginalTextValue('');setMessage('নতুন লেখা যোগ করার মোড চালু। লেখা লিখে PDF-এর যেকোনো জায়গায় ট্যাপ করুন।');}}><Type size={16}/> Add text</button>
         <button className={tool==='image'?'chosen':''} onClick={()=>setTool('image')}><ImagePlus size={16}/> Add image</button>
         <button type="button" onClick={()=>setShowSignaturePad(v=>!v)}>✍️ Draw Signature</button>
         <button type="button" onClick={recognizeImageText} disabled={ocrBusy}>{ocrBusy ? 'ছবি পড়া হচ্ছে…' : 'ছবির লেখা খুঁজুন (OCR)'}</button>
@@ -622,7 +622,7 @@ export default function PdfEditor() {
       <div className="pdf-page-controls"><button onClick={()=>setPage(p=>Math.max(1,p-1))} disabled={page<=1}><ChevronLeft size={17}/></button><span>Page {page} / {pageCount}</span><button onClick={()=>setPage(p=>Math.min(pageCount,p+1))} disabled={page>=pageCount}><ChevronRight size={17}/></button><i/><button onClick={()=>setScale(s=>Math.max(.55,s-.1))}><ZoomOut size={16}/></button><span>{Math.round(scale*100)}%</span><button onClick={()=>setScale(s=>Math.min(1.8,s+.1))}><ZoomIn size={16}/></button></div>
       <div className="pdf-canvas-scroll" ref={scrollRef} style={{touchAction:['pan','cover','select'].includes(tool) ? 'none' : 'pan-x pan-y'}} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}><div className="pdf-page-wrap" ref={wrapRef} style={{transform:`translate(${panOffset.x}px, ${panOffset.y}px)`}}>
         <canvas ref={canvasRef}/>
-        {originalTextItems.map(it => <button
+        {tool==='select' && originalTextItems.map(it => <button
           key={it.id}
           type="button"
           className={'pdf-original-text-hit '+(originalSelected?.id===it.id?'is-original-selected':'')}
