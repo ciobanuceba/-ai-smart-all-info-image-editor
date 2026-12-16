@@ -269,7 +269,7 @@ export default function PdfEditor() {
       wrapRef.current.setPointerCapture(e.pointerId);
       const handleZone = hit.type === 'image' ? 0.075 : 0.035;
       const nearCorner = p.x >= hit.x + hit.w - handleZone && p.y >= hit.y + hit.h - handleZone;
-      setDrag({ kind: nearCorner ? 'resize' : 'move', id: hit.id, offsetX: p.x - hit.x, offsetY: p.y - hit.y, startX: hit.x, startY: hit.y, startW: hit.w, startH: hit.h });
+      setDrag({ kind: nearCorner ? 'resize' : 'move', id: hit.id, offsetX: p.x - hit.x, offsetY: p.y - hit.y, startX: hit.x, startY: hit.y, startW: hit.w, startH: hit.h, beforeItems: items });
     } else {
       e.preventDefault();
       wrapRef.current.setPointerCapture(e.pointerId);
@@ -325,7 +325,8 @@ export default function PdfEditor() {
         remember([...items, item]); setSelected(item.id); setTool('select');
       }
     } else if (drag.kind === 'move' || drag.kind === 'resize') {
-      setHistory(old => [...old.slice(-29), items]);
+      // Store the state from before this gesture, not the stale pointer-handler closure.
+      setHistory(old => [...old.slice(-29), drag.beforeItems || items]);
     }
     setDrag(null);
   };
@@ -624,7 +625,7 @@ export default function PdfEditor() {
           }}
           style={{position:'absolute',left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',padding:0,margin:0,border:originalSelected?.id===it.id?'2px solid #796df2':'1px solid transparent',background:originalSelected?.id===it.id?'#8178ef35':'transparent',zIndex:3,touchAction:'manipulation',pointerEvents:'auto'}}
         />)}
-        {pageItems.map(it => <div key={it.id} className={'pdf-overlay '+(it.type==='image'?'pdf-overlay-image ':'')+(selected===it.id?'is-selected':'')} style={{left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',background:it.type==='cover'?(it.color || '#ffffff'):'transparent',border:'none',padding:it.type==='image'?0:2,color:'#111',fontSize:Math.max(9,(it.fontSize || 18)*scale*.72)+'px',fontWeight:it.bold?'700':'400',fontStyle:it.italic?'italic':'normal',textDecoration:it.underline?'underline':'none',fontFamily:it.fontFamily || 'Arial',color:it.color || '#111111'}}>{it.type==='text'?it.text:it.type==='image'?<img src={it.dataUrl} alt="Added image"/>:null}</div>)}
+        {pageItems.map(it => <div key={it.id} className={'pdf-overlay '+(it.type==='image'?'pdf-overlay-image ':'')+(selected===it.id?'is-selected':'')} style={{left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',background:it.type==='cover'?(it.color || '#ffffff'):'transparent',border:'none',padding:it.type==='image'?0:2,color:'#111',fontSize:Math.max(9,(it.fontSize || 18)*scale*.72)+'px',fontWeight:it.bold?'700':'400',fontStyle:it.italic?'italic':'normal',textDecoration:it.underline?'underline':'none',fontFamily:it.fontFamily || 'Arial',color:it.color || '#111111',position:'absolute',zIndex:4,pointerEvents:'auto',boxSizing:'border-box',overflow:'visible'}}>{it.type==='text'?it.text:it.type==='image'?<img src={it.dataUrl} alt="Added image"/>:null}</div>)}
         {drag?.kind==='cover'&&<div className="pdf-cover-preview" style={{left:Math.min(drag.start.x,drag.current.x)*100+'%',top:Math.min(drag.start.y,drag.current.y)*100+'%',width:Math.abs(drag.current.x-drag.start.x)*100+'%',height:Math.abs(drag.current.y-drag.start.y)*100+'%'}}/>}
       </div></div>
       <div className="pdf-editor-hint">{tool==='pan'?'Move PDF চালু আছে: PDF পৃষ্ঠার ওপর আঙুল রেখে টানুন, পৃষ্ঠা সরবে। সম্পাদনার জন্য Select / Move চাপুন।':tool==='cover'?'আঙুল চেপে ধরে টেনে কভার আঁকুন। তৈরি হলে নিচের ডান কোণার হ্যান্ডেল টেনে আকার বদলান, মাঝখান ধরে সরান।':tool==='text'?'লেখা লিখে পৃষ্ঠায় ট্যাপ করুন।':tool==='image'?'Add image চাপুন, তারপর ছবিটি নির্বাচন করুন।':'যোগ করা লেখা/ছবি/কভার ট্যাপ করে সরান বা কপি করুন।'}</div>
