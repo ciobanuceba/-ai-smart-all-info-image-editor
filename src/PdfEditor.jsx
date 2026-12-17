@@ -30,6 +30,7 @@ export default function PdfEditor() {
   const [textItalic, setTextItalic] = useState(false);
   const [textUnderline, setTextUnderline] = useState(false);
   const [textFont, setTextFont] = useState('Arial');
+  const [textShape, setTextShape] = useState('straight');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [downloadUrl, setDownloadUrl] = useState('');
@@ -238,10 +239,10 @@ export default function PdfEditor() {
       setDrag({ kind: 'pan', startClientX: e.clientX, startClientY: e.clientY, startOffsetX: panOffset.x, startOffsetY: panOffset.y });
       return;
     }
-    if (tool === 'cover' || tool === 'copy-area') {
+    if (tool === 'cover' || tool === 'oval-cover' || tool === 'copy-area') {
       e.preventDefault();
       wrapRef.current.setPointerCapture(e.pointerId);
-      setDrag({ start: p, current: p, kind: tool === 'cover' ? 'cover' : 'copy-area' });
+      setDrag({ start: p, current: p, kind: tool === 'cover' ? 'cover' : tool === 'oval-cover' ? 'oval-cover' : 'copy-area' });
       return;
     }
     if (tool === 'text') {
@@ -254,7 +255,9 @@ export default function PdfEditor() {
       const pageH = canvasRef.current?.clientHeight || 800;
       const measuredW = Math.max(...lines.map(line => measure.measureText(line).width), 1) + 12;
       const textW = clamp(measuredW / pageW, 0.035, 0.92);
-      const item = { id: uid(), page, type: 'text', x: (1 - textW) / 2, y: p.y, w: textW, h: clamp((lines.length * size * scale * .9 + 8) / pageH, 0.025, 0.35), text: textValue, fontSize: size, color: textColor || '#111111', bold: textBold, italic: textItalic, underline: textUnderline, fontFamily: textFont };
+      const curved = textShape === 'curved';
+      const curveBox = clamp(Math.max(textW, size * String(textValue).length * 2.4 / pageW), 0.14, 0.72);
+      const item = { id: uid(), page, type: 'text', shape: curved ? 'curved' : 'straight', x: clamp(p.x - (curved ? curveBox : textW) / 2, 0, 1 - (curved ? curveBox : textW)), y: curved ? clamp(p.y - curveBox / 2, 0, 1 - curveBox) : p.y, w: curved ? curveBox : textW, h: curved ? curveBox : clamp((lines.length * size * scale * .9 + 8) / pageH, 0.025, 0.35), text: textValue, fontSize: size, color: textColor || '#111111', bold: textBold, italic: textItalic, underline: textUnderline, fontFamily: textFont };
       remember([...items, item]); setSelected(item.id); setTool('select'); return;
     }
     if (tool === 'image') {
@@ -293,7 +296,7 @@ export default function PdfEditor() {
     }
     if (!drag || !wrapRef.current) return;
     const p = pointFromEvent(e);
-    if (drag.kind === 'cover' || drag.kind === 'copy-area') setDrag(old => ({ ...old, current: p }));
+    if (drag.kind === 'cover' || drag.kind === 'oval-cover' || drag.kind === 'copy-area') setDrag(old => ({ ...old, current: p }));
     if (drag.kind === 'pan') {
       setPanOffset({
         x: drag.startOffsetX + (e.clientX - drag.startClientX),
@@ -319,11 +322,11 @@ export default function PdfEditor() {
       return;
     }
     if (!drag) return;
-    if (drag.kind === 'cover') {
+    if (drag.kind === 'cover' || drag.kind === 'oval-cover') {
       const x = Math.min(drag.start.x, drag.current.x), y = Math.min(drag.start.y, drag.current.y);
       const w = Math.abs(drag.current.x - drag.start.x), h = Math.abs(drag.current.y - drag.start.y);
       if (w > 0.004 && h > 0.004) {
-        const item = { id: uid(), page, type: 'cover', x, y, w, h, color: '#ffffff' };
+        const item = { id: uid(), page, type: drag.kind === 'oval-cover' ? 'oval-cover' : 'cover', x, y, w, h, color: '#ffffff' };
         remember([...items, item]); setSelected(item.id); setTool('select');
       }
     } else if (drag.kind === 'copy-area') {
@@ -491,8 +494,10 @@ export default function PdfEditor() {
         if (!target) continue;
         const { width, height } = target.getSize();
         const x = it.x * width, yTop = it.y * height, w = it.w * width, h = it.h * height;
-        if (it.type === 'cover') {
-          target.drawRectangle({ x, y: height - yTop - h, width: w, height: h, color: (() => { const hex = (it.color || '#ffffff').replace('#', ''); return { type: 'RGB', red: parseInt(hex.slice(0,2),16)/255, green: parseInt(hex.slice(2,4),16)/255, blue: parseInt(hex.slice(4,6),16)/255 }; })() });
+        if (it.type === 'cover' || it.type === 'oval-cover') {
+          const color = (() => { const hex = (it.color || '#ffffff').replace('#', ''); return { type: 'RGB', red: parseInt(hex.slice(0,2),16)/255, green: parseInt(hex.slice(2,4),16)/255, blue: parseInt(hex.slice(4,6),16)/255 }; })();
+          if (it.type === 'oval-cover') target.drawEllipse({ x: x + w / 2, y: height - yTop - h / 2, xScale: w / 2, yScale: h / 2, color });
+          else target.drawRectangle({ x, y: height - yTop - h, width: w, height: h, color });
         } else if (it.type === 'image') {
           const bytes = await (await fetch(it.dataUrl)).arrayBuffer();
           const embedded = it.mime === 'image/png' ? await out.embedPng(bytes) : await out.embedJpg(bytes);
@@ -509,11 +514,27 @@ export default function PdfEditor() {
           const draw = canvas.getContext('2d');
           draw.font = `${it.italic ? 'italic ' : ''}${it.bold ? 'bold ' : ''}${pxFont}px ${it.fontFamily || 'Arial'}, sans-serif`; draw.fillStyle = it.color || '#111111'; draw.textBaseline = 'top';
           lines.forEach((line, i) => { const y = 5 + i * lineHeight; draw.fillText(line, 5, y); if (it.underline) { const width = draw.measureText(line).width; draw.fillRect(5, y + pxFont * 0.92, width, Math.max(1, pxFont * 0.06)); } });
-          const png = await out.embedPng(canvas.toDataURL('image/png'));
-          // Keep the exported text at its true font-size ratio; do not stretch it to the editor hit-box.
-          const drawW = canvas.width / 2;
-          const drawH = canvas.height / 2;
-          target.drawImage(png, { x, y: height - yTop - drawH, width: drawW, height: drawH });
+          if (it.shape === 'curved') {
+            const sizePx = pxFont;
+            const side = Math.max(160, Math.round(Math.min(w, h) * 3));
+            canvas.width = side; canvas.height = side;
+            const curvedCtx = canvas.getContext('2d');
+            curvedCtx.clearRect(0,0,side,side);
+            curvedCtx.font = `${it.italic ? 'italic ' : ''}${it.bold ? 'bold ' : ''}${sizePx}px ${it.fontFamily || 'Arial'}, sans-serif`;
+            curvedCtx.fillStyle = it.color || '#111111'; curvedCtx.textAlign = 'center'; curvedCtx.textBaseline = 'middle';
+            const chars = Array.from(String(it.text || ''));
+            const widths = chars.map(ch=>curvedCtx.measureText(ch).width);
+            const total = widths.reduce((a,b)=>a+b,0);
+            const radius = side * 0.39;
+            let angle = -Math.min(Math.PI * 0.9, total / Math.max(1,radius)) / 2;
+            chars.forEach((ch,i)=>{ const step=widths[i]/Math.max(1,radius); angle += step/2; const a=angle; curvedCtx.save(); curvedCtx.translate(side/2+Math.sin(a)*radius, side/2-Math.cos(a)*radius); curvedCtx.rotate(a); curvedCtx.fillText(ch,0,0); if(it.underline) curvedCtx.fillRect(-widths[i]/2,sizePx*.55,widths[i],Math.max(1,sizePx*.06)); curvedCtx.restore(); angle += step/2; });
+            const png = await out.embedPng(canvas.toDataURL('image/png'));
+            target.drawImage(png,{x,y:height-yTop-h,width:w,height:h});
+          } else {
+            const png = await out.embedPng(canvas.toDataURL('image/png'));
+            const drawW = canvas.width / 2, drawH = canvas.height / 2;
+            target.drawImage(png, { x, y: height - yTop - drawH, width: drawW, height: drawH });
+          }
         }
       }
       const bytes = await out.save();
@@ -614,6 +635,7 @@ export default function PdfEditor() {
         <button className={tool==='select'?'chosen':''} onClick={()=>setTool('select')}><MousePointer2 size={16}/> Select / Move</button>
         <button className={tool==='pan'?'chosen':''} onClick={()=>setTool('pan')}>✋ Move PDF</button>
         <button className={tool==='cover'?'chosen':''} onClick={()=>setTool('cover')}><Eraser size={16}/> Cover area</button>
+        <button className={tool==='oval-cover'?'chosen':''} onClick={()=>setTool('oval-cover')}>◯ Oval Cover</button>
         <button className={tool==='copy-area'?'chosen':''} onClick={()=>{setTool('copy-area');setMessage('PDF-এর যেকোনো লেখা বা ছবির অংশের ওপর আঙুল দিয়ে টেনে নির্বাচন করুন।')}}><Copy size={16}/> Copy PDF Area</button>
         <button className={tool==='text'?'chosen':''} onClick={()=>{setTool('text');setOriginalSelected(null);setOriginalTextValue('');setMessage('নতুন লেখা যোগ করার মোড চালু। লেখা লিখে PDF-এর যেকোনো জায়গায় ট্যাপ করুন।');}}><Type size={16}/> Add text</button>
         <button className={tool==='image'?'chosen':''} onClick={()=>setTool('image')}><ImagePlus size={16}/> Add image</button>
@@ -635,7 +657,7 @@ export default function PdfEditor() {
         </div>
         <small>স্বাক্ষর যোগ হওয়ার পর পৃষ্ঠায় সেটি সরানো/ছোট-বড় করা যাবে।</small>
       </div>}
-      {tool==='text' && <div className="pdf-text-controls"><input value={textValue} onChange={e=>setTextValue(e.target.value)} placeholder="এখানে নতুন লেখা লিখুন"/><label>Size <input type="number" min="1" max="72" value={fontSize} onChange={e=>setFontSize(e.target.value)}/></label><label>Text color <input aria-label="New text colour" type="color" value={textColor} onChange={e=>setTextColor(e.target.value)}/></label><label>Font <select value={textFont} onChange={e=>setTextFont(e.target.value)}><option>Arial</option><option>Georgia</option><option>Times New Roman</option><option>Courier New</option><option>Verdana</option></select></label><label>Bold <input type="checkbox" checked={textBold} onChange={e=>setTextBold(e.target.checked)}/></label><label>Italic <input type="checkbox" checked={textItalic} onChange={e=>setTextItalic(e.target.checked)}/></label><label>Underline <input type="checkbox" checked={textUnderline} onChange={e=>setTextUnderline(e.target.checked)}/></label><span>নতুন লেখা যোগ করার পর সেটি নির্বাচন করে নিচের Text box-এ আবার সম্পাদনা করুন। লেখা বাড়লে বক্সও স্বয়ংক্রিয়ভাবে বড় হবে।</span></div>}
+      {tool==='text' && <div className="pdf-text-controls"><input value={textValue} onChange={e=>setTextValue(e.target.value)} placeholder="এখানে নতুন লেখা লিখুন"/><label>Size <input type="number" min="1" max="72" value={fontSize} onChange={e=>setFontSize(e.target.value)}/></label><label>Text color <input aria-label="New text colour" type="color" value={textColor} onChange={e=>setTextColor(e.target.value)}/></label><label>Text shape <select value={textShape} onChange={e=>setTextShape(e.target.value)}><option value="straight">Straight</option><option value="curved">Round / Curved</option></select></label><label>Font <select value={textFont} onChange={e=>setTextFont(e.target.value)}><option>Arial</option><option>Georgia</option><option>Times New Roman</option><option>Courier New</option><option>Verdana</option></select></label><label>Bold <input type="checkbox" checked={textBold} onChange={e=>setTextBold(e.target.checked)}/></label><label>Italic <input type="checkbox" checked={textItalic} onChange={e=>setTextItalic(e.target.checked)}/></label><label>Underline <input type="checkbox" checked={textUnderline} onChange={e=>setTextUnderline(e.target.checked)}/></label><span>নতুন লেখা যোগ করার পর সেটি নির্বাচন করে নিচের Text box-এ আবার সম্পাদনা করুন। লেখা বাড়লে বক্সও স্বয়ংক্রিয়ভাবে বড় হবে।</span></div>}
       {selectedItem?.type === 'text' && <div className="pdf-text-controls"><textarea aria-label="Selected text" rows={3} value={selectedItem.text} onFocus={()=>setHistory(old=>[...old.slice(-29),items])} onChange={e=>updateSelectedText(e.target.value)} style={{width:'100%',minHeight:76,resize:'vertical',boxSizing:'border-box'}}/><label>Size <button type="button" onClick={()=>changeSelectedSize(-1)} aria-label="Decrease text size">−</button> <input type="number" min="1" max="72" value={selectedItem.fontSize || 18} onChange={e=>setSelectedFontSize(e.target.value)}/> <button type="button" onClick={()=>changeSelectedSize(1)} aria-label="Increase text size">＋</button></label><label>Box <button type="button" onClick={()=>changeSelectedBoxSize(-0.003)} aria-label="Make text box smaller">−</button> <button type="button" onClick={()=>changeSelectedBoxSize(0.003)} aria-label="Make text box bigger">＋</button></label><div className="pdf-nudge-controls" style={{display:'inline-flex',alignItems:'center',gap:4}}><button type="button" onClick={()=>nudgeSelected(-0.001,0)} aria-label="Move text left">⬅️</button><button type="button" onClick={()=>nudgeSelected(0.001,0)} aria-label="Move text right">➡️</button><button type="button" onClick={()=>nudgeSelected(0,-0.001)} aria-label="Move text up">⬆️</button><button type="button" onClick={()=>nudgeSelected(0,0.001)} aria-label="Move text down">⬇️</button></div><label>Color <input aria-label="Text colour" type="color" value={selectedItem.color || '#111111'} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,color:e.target.value}:it))}/></label><label style={{display:'inline-flex',alignItems:'center',gap:5}}>Bold <input type="checkbox" checked={!!selectedItem.bold} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,bold:e.target.checked}:it))}/></label><label>Italic <input type="checkbox" checked={!!selectedItem.italic} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,italic:e.target.checked}:it))}/></label><label>Underline <input type="checkbox" checked={!!selectedItem.underline} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,underline:e.target.checked}:it))}/></label><label>Font <select value={selectedItem.fontFamily || 'Arial'} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,fontFamily:e.target.value}:it))}><option>Arial</option><option>Georgia</option><option>Times New Roman</option><option>Courier New</option><option>Verdana</option></select></label><label>X % <input type="number" min="0" max="100" value={Math.round(selectedItem.x*100)} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,x:clamp((Number(e.target.value)||0)/100,0,1)}:it))}/></label><label>Y % <input type="number" min="0" max="100" value={Math.round(selectedItem.y*100)} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,y:clamp((Number(e.target.value)||0)/100,0,1)}:it))}/></label><span>লেখার রং, Bold ও পৃষ্ঠায় অবস্থান এখান থেকে বদলান; Preview-তে সঙ্গে সঙ্গে দেখা যাবে।</span></div>}
       {originalSelected && <div className="pdf-text-controls" style={{display:'flex',flexDirection:'column',gap:10,padding:12,margin:'10px 0',border:'1px solid #52617a',borderRadius:12}}>
         <b>পুরোনো PDF লেখা পরিবর্তন</b>
@@ -683,7 +705,7 @@ export default function PdfEditor() {
           }}
           style={{position:'absolute',left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',padding:0,margin:0,border:originalSelected?.id===it.id?'2px solid #796df2':'1px solid transparent',background:originalSelected?.id===it.id?'#8178ef35':'transparent',zIndex:3,touchAction:'manipulation',pointerEvents:'auto'}}
         />)}
-        {pageItems.map(it => <div key={it.id} className={'pdf-overlay '+(it.type==='image'?'pdf-overlay-image ':'')+(selected===it.id && it.type!=='text'?'is-selected':'')} style={{left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',background:it.type==='cover'?(it.color || '#ffffff'):'transparent',border:'none',padding:it.type==='image'?0:2,color:'#111',fontSize:Math.max(1,(it.fontSize || 18)*scale*.72)+'px',fontWeight:it.bold?'700':'400',fontStyle:it.italic?'italic':'normal',textDecoration:it.underline?'underline':'none',fontFamily:it.fontFamily || 'Arial',color:it.color || '#111111',whiteSpace:'pre',lineHeight:1.25,position:'absolute',zIndex:4,pointerEvents:'auto',boxSizing:'border-box',overflow:'visible'}}>{it.type==='text'?it.text:it.type==='image'?<img src={it.dataUrl} alt="Added image"/>:null}</div>)}
+        {pageItems.map(it => <div key={it.id} className={'pdf-overlay '+(it.type==='image'?'pdf-overlay-image ':'')+(selected===it.id && it.type!=='text'?'is-selected':'')} style={{left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',background:(it.type==='cover'||it.type==='oval-cover')?(it.color || '#ffffff'):'transparent',borderRadius:it.type==='oval-cover'?'50%':0,border:'none',padding:it.type==='image'?0:2,color:'#111',fontSize:Math.max(1,(it.fontSize || 18)*scale*.72)+'px',fontWeight:it.bold?'700':'400',fontStyle:it.italic?'italic':'normal',textDecoration:it.underline?'underline':'none',fontFamily:it.fontFamily || 'Arial',color:it.color || '#111111',whiteSpace:'pre',lineHeight:1.25,position:'absolute',zIndex:4,pointerEvents:'auto',boxSizing:'border-box',overflow:'visible'}}>{it.type==='text'?(it.shape==='curved'?<svg viewBox="0 0 1000 1000" width="100%" height="100%" style={{overflow:'visible'}}><defs><path id={'curve-'+it.id} d="M 110,500 A 390,390 0 1,1 890,500"/></defs><text fill={it.color||'#111111'} fontSize={Math.max(18,(it.fontSize||18)*2.4)} fontWeight={it.bold?'700':'400'} fontStyle={it.italic?'italic':'normal'} textAnchor="middle" fontFamily={it.fontFamily||'Arial'}><textPath href={'#curve-'+it.id} startOffset="50%">{it.text}</textPath></text></svg>:it.text):it.type==='image'?<img src={it.dataUrl} alt="Added image"/>:null}</div>)}
         {(drag?.kind==='cover' || drag?.kind==='copy-area')&&<div className="pdf-cover-preview" style={{left:Math.min(drag.start.x,drag.current.x)*100+'%',top:Math.min(drag.start.y,drag.current.y)*100+'%',width:Math.abs(drag.current.x-drag.start.x)*100+'%',height:Math.abs(drag.current.y-drag.start.y)*100+'%',background:drag.kind==='copy-area'?'#796df244':'#ffffff88',border:'1px dashed #796df2'}}/>}
       </div></div>
       <div className="pdf-editor-hint">{tool==='pan'?'Move PDF চালু আছে: PDF পৃষ্ঠার ওপর আঙুল রেখে টানুন, পৃষ্ঠা সরবে। সম্পাদনার জন্য Select / Move চাপুন।':tool==='cover'?'আঙুল চেপে ধরে টেনে কভার আঁকুন। তৈরি হলে নিচের ডান কোণার হ্যান্ডেল টেনে আকার বদলান, মাঝখান ধরে সরান।':tool==='text'?'লেখা লিখে পৃষ্ঠায় ট্যাপ করুন।':tool==='image'?'Add image চাপুন, তারপর ছবিটি নির্বাচন করুন।':'যোগ করা লেখা/ছবি/কভার ট্যাপ করে সরান বা কপি করুন।'}</div>
