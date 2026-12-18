@@ -512,10 +512,36 @@ export default function PdfEditor() {
         const x = it.x * width, yTop = it.y * height, w = it.w * width, h = it.h * height;
         if (it.type === 'cover' || it.type === 'oval-cover') {
           const adjusted = adjustCoverColor(it.color || '#ffffff', it.tone ?? 100);
-          const hex = adjusted.replace('#', '');
-          const color = { type: 'RGB', red: parseInt(hex.slice(0,2),16)/255, green: parseInt(hex.slice(2,4),16)/255, blue: parseInt(hex.slice(4,6),16)/255 };
-          if (it.type === 'oval-cover') target.drawEllipse({ x: x + w / 2, y: height - yTop - h / 2, xScale: w / 2, yScale: h / 2, color });
-          else target.drawRectangle({ x, y: height - yTop - h, width: w, height: h, color });
+          const feather = Math.max(0, Math.min(24, Number(it.feather) || 0));
+          if (feather > 0) {
+            const pxPerPoint = 2;
+            const pad = Math.ceil(feather * pxPerPoint * 2);
+            const cw = Math.max(2, Math.ceil(w * pxPerPoint));
+            const ch = Math.max(2, Math.ceil(h * pxPerPoint));
+            const edge = Math.max(1, Math.ceil(feather * pxPerPoint));
+            const coverCanvas = document.createElement('canvas');
+            coverCanvas.width = cw + edge * 2;
+            coverCanvas.height = ch + edge * 2;
+            const coverCtx = coverCanvas.getContext('2d');
+            coverCtx.fillStyle = adjusted;
+            if (it.type === 'oval-cover') coverCtx.beginPath(), coverCtx.ellipse(coverCanvas.width/2, coverCanvas.height/2, cw/2, ch/2, 0, 0, Math.PI*2), coverCtx.fill();
+            else coverCtx.fillRect(edge, edge, cw, ch);
+            const blurred = document.createElement('canvas');
+            blurred.width = coverCanvas.width + pad * 2;
+            blurred.height = coverCanvas.height + pad * 2;
+            const blurCtx = blurred.getContext('2d');
+            blurCtx.filter = `blur(${edge}px)`;
+            blurCtx.drawImage(coverCanvas, pad, pad);
+            const png = await out.embedPng(await (await fetch(blurred.toDataURL('image/png'))).arrayBuffer());
+            const extraX = feather * w / Math.max(1, w);
+            const extraY = feather * h / Math.max(1, h);
+            target.drawImage(png, { x: x - feather, y: height - yTop - h - feather, width: w + feather * 2, height: h + feather * 2 });
+          } else {
+            const hex = adjusted.replace('#', '');
+            const color = { type: 'RGB', red: parseInt(hex.slice(0,2),16)/255, green: parseInt(hex.slice(2,4),16)/255, blue: parseInt(hex.slice(4,6),16)/255 };
+            if (it.type === 'oval-cover') target.drawEllipse({ x: x + w / 2, y: height - yTop - h / 2, xScale: w / 2, yScale: h / 2, color });
+            else target.drawRectangle({ x, y: height - yTop - h, width: w, height: h, color });
+          }
         } else if (it.type === 'image') {
           const bytes = await (await fetch(it.dataUrl)).arrayBuffer();
           const embedded = it.mime === 'image/png' ? await out.embedPng(bytes) : await out.embedJpg(bytes);
@@ -693,7 +719,7 @@ export default function PdfEditor() {
         <label style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>লেখার গাঢ় রং <input aria-label="Existing PDF text colour" type="color" value={originalTextColor} onChange={e=>setOriginalTextColor(e.target.value)} style={{width:64,height:44}}/></label>
         <label style={{display:'flex',alignItems:'center',gap:8}}>লেখা মোটা (Bold) <input type="checkbox" checked={originalTextBold} onChange={e=>setOriginalTextBold(e.target.checked)}/></label>
         <label style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>পেছনের Background রং <input aria-label="Background cover colour" type="color" value={originalCoverColor} onChange={e=>setOriginalCoverColor(e.target.value)} style={{width:64,height:44}}/></label>
-        <label style={{display:'flex',alignItems:'center',gap:8}}>রং হালকা/গাঢ় <input type="range" min="50" max="150" value={originalCoverTone} onChange={e=>setOriginalCoverTone(Number(e.target.value))}/><span>{Math.round(originalCoverOpacity*100)}%</span></label>
+        <label style={{display:'flex',alignItems:'center',gap:8}}>রং হালকা/গাঢ় <input type="range" min="50" max="150" value={originalCoverTone} onChange={e=>setOriginalCoverTone(Number(e.target.value))}/><span>{originalCoverTone}%</span></label>
         <button type="button" onClick={()=>{setTool('select');setSampleColorMode(true);setMessage('নির্বাচিত লেখার পাশের পরিষ্কার Background অংশে ট্যাপ করুন।')}}>PDF থেকে Background রং নিন</button>
         <label style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>লেখা <input value={originalTextValue} onChange={e=>setOriginalTextValue(e.target.value)} style={{flex:'1 1 180px',minWidth:0}}/></label>
         <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
@@ -724,7 +750,7 @@ export default function PdfEditor() {
           }}
           style={{position:'absolute',left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',padding:0,margin:0,border:originalSelected?.id===it.id?'2px solid #796df2':'1px solid transparent',background:originalSelected?.id===it.id?'#8178ef35':'transparent',zIndex:3,touchAction:'manipulation',pointerEvents:'auto'}}
         />)}
-        {pageItems.map(it => <div key={it.id} className={'pdf-overlay '+(it.type==='image'?'pdf-overlay-image ':'')+(selected===it.id && it.type!=='text'?'is-selected':'')} style={{left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',background:(it.type==='cover'||it.type==='oval-cover')?adjustCoverColor(it.color || '#ffffff', it.tone ?? 100):'transparent',borderRadius:it.type==='oval-cover'?'50%':0,border:'none',padding:it.type==='image'?0:2,color:'#111',fontSize:Math.max(1,(it.fontSize || 18)*scale*.72)+'px',fontWeight:it.bold?'700':'400',fontStyle:it.italic?'italic':'normal',textDecoration:it.underline?'underline':'none',fontFamily:it.fontFamily || 'Arial',color:it.color || '#111111',whiteSpace:'pre',lineHeight:1.25,position:'absolute',zIndex:4,pointerEvents:'auto',boxSizing:'border-box',overflow:'visible'}}>{it.type==='text'?(it.shape==='curved'?<svg viewBox="0 0 1000 1000" width="100%" height="100%" style={{overflow:'visible'}}><defs><path id={'curve-'+it.id} d="M 110,500 A 390,390 0 1,1 890,500"/></defs><text fill={it.color||'#111111'} fontSize={Math.max(18,(it.fontSize||18)*2.4)} fontWeight={it.bold?'700':'400'} fontStyle={it.italic?'italic':'normal'} textAnchor="middle" fontFamily={it.fontFamily||'Arial'}><textPath href={'#curve-'+it.id} startOffset="50%">{it.text}</textPath></text></svg>:it.text):it.type==='image'?<img src={it.dataUrl} alt="Added image"/>:null}</div>)}
+        {pageItems.map(it => <div key={it.id} className={'pdf-overlay '+(it.type==='image'?'pdf-overlay-image ':'')+(selected===it.id && it.type!=='text'?'is-selected':'')} style={{left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',background:(it.type==='cover'||it.type==='oval-cover')?adjustCoverColor(it.color || '#ffffff', it.tone ?? 100):'transparent',borderRadius:it.type==='oval-cover'?'50%':0,boxShadow:(it.type==='cover'||it.type==='oval-cover')&&it.feather?`0 0 ${it.feather}px ${Math.max(1,it.feather/2)}px ${adjustCoverColor(it.color || '#ffffff', it.tone ?? 100)}`:'none',border:'none',padding:it.type==='image'?0:2,color:'#111',fontSize:Math.max(1,(it.fontSize || 18)*scale*.72)+'px',fontWeight:it.bold?'700':'400',fontStyle:it.italic?'italic':'normal',textDecoration:it.underline?'underline':'none',fontFamily:it.fontFamily || 'Arial',color:it.color || '#111111',whiteSpace:'pre',lineHeight:1.25,position:'absolute',zIndex:4,pointerEvents:'auto',boxSizing:'border-box',overflow:'visible'}}>{it.type==='text'?(it.shape==='curved'?<svg viewBox="0 0 1000 1000" width="100%" height="100%" style={{overflow:'visible'}}><defs><path id={'curve-'+it.id} d="M 110,500 A 390,390 0 1,1 890,500"/></defs><text fill={it.color||'#111111'} fontSize={Math.max(18,(it.fontSize||18)*2.4)} fontWeight={it.bold?'700':'400'} fontStyle={it.italic?'italic':'normal'} textAnchor="middle" fontFamily={it.fontFamily||'Arial'}><textPath href={'#curve-'+it.id} startOffset="50%">{it.text}</textPath></text></svg>:it.text):it.type==='image'?<img src={it.dataUrl} alt="Added image"/>:null}</div>)}
         {(drag?.kind==='cover' || drag?.kind==='copy-area')&&<div className="pdf-cover-preview" style={{left:Math.min(drag.start.x,drag.current.x)*100+'%',top:Math.min(drag.start.y,drag.current.y)*100+'%',width:Math.abs(drag.current.x-drag.start.x)*100+'%',height:Math.abs(drag.current.y-drag.start.y)*100+'%',background:drag.kind==='copy-area'?'#796df244':'#ffffff88',border:'1px dashed #796df2'}}/>}
       </div></div>
       <div className="pdf-editor-hint">{tool==='pan'?'Move PDF চালু আছে: PDF পৃষ্ঠার ওপর আঙুল রেখে টানুন, পৃষ্ঠা সরবে। সম্পাদনার জন্য Select / Move চাপুন।':tool==='cover'?'আঙুল চেপে ধরে টেনে কভার আঁকুন। তৈরি হলে নিচের ডান কোণার হ্যান্ডেল টেনে আকার বদলান, মাঝখান ধরে সরান।':tool==='text'?'লেখা লিখে পৃষ্ঠায় ট্যাপ করুন।':tool==='image'?'Add image চাপুন, তারপর ছবিটি নির্বাচন করুন।':'যোগ করা লেখা/ছবি/কভার ট্যাপ করে সরান বা কপি করুন।'}</div>
@@ -752,7 +778,8 @@ export default function PdfEditor() {
           <button type="button" onClick={()=>changeSelectedCoverSize(-0.01)} aria-label="Make cover smaller">−</button>
           <button type="button" onClick={()=>changeSelectedCoverSize(0.01)} aria-label="Make cover bigger">＋</button>
           <label style={{display:'inline-flex',alignItems:'center',gap:8}}>Cover colour <input aria-label="Cover colour" type="color" value={selectedItem.color || '#ffffff'} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,color:e.target.value}:it))}/></label>
-          <label style={{display:'inline-flex',alignItems:'center',gap:6}}>হালকা/গাঢ় <input aria-label='Cover tone' type='range' min='10' max='100' value={selectedItem.tone ?? 100} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,tone:Number(e.target.value)}:it))}/><span>{Math.round((selectedItem.opacity ?? 1)*100)}%</span></label>
+          <label style={{display:'inline-flex',alignItems:'center',gap:6}}>হালকা/গাঢ় <input aria-label='Cover tone' type='range' min='10' max='100' value={selectedItem.tone ?? 100} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,tone:Number(e.target.value)}:it))}/><span>{selectedItem.tone ?? 100}%</span></label>
+          <label style={{display:'inline-flex',alignItems:'center',gap:6}}>চারপাশ মিশ্রণ <input aria-label="Soft cover edge" type="range" min="0" max="24" value={selectedItem.feather ?? 0} onChange={e=>setItems(old=>old.map(it=>it.id===selectedItem.id?{...it,feather:Number(e.target.value)}:it))}/><span>{selectedItem.feather ?? 0}px</span></label>
           <button onClick={()=>{setTool('select');setSampleColorMode(true);setMessage('PDF-এর যে পরিষ্কার জায়গার রং নিতে চান সেখানে ট্যাপ করুন। রং নেওয়ার পর রং হালকা/গাঢ় করে মিলিয়ে নিন।')}}>PDF থেকে রং নিন</button>
         </div>
       </>} <button onClick={deleteSelected}>Remove</button></div>}
