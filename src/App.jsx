@@ -96,7 +96,7 @@ export default function App(){
     doc.getPages().forEach(p=>p.setRotation({angle:(p.getRotation().angle+90)%360}));
     download(new Blob([await doc.save()],{type:'application/pdf'}),'rotated-document.pdf');setNotice('PDF পৃষ্ঠাগুলো ৯০ ডিগ্রি ঘোরানো হয়েছে।');
    }else if(active==='ocr'){
-    const worker=await createWorker('ben+eng');try{const result=await worker.recognize(files[0]);setOcrText(formatReceiptOcr(result.data.text||'কোনো লেখা পাওয়া যায়নি।'));setNotice('বাংলা ও ইংরেজি লেখা শনাক্ত করে পরিষ্কারভাবে সাজানো হয়েছে।')}finally{await worker.terminate();}
+    const worker=await createWorker('ben+eng');try{const result=await worker.recognize(files[0]);setOcrText(result.data.text||'কোনো লেখা পাওয়া যায়নি।');setNotice('ছবির লেখা OCR দিয়ে পড়া হয়েছে। ফলাফলে OCR ভুল থাকতে পারে—মূল লেখার সঙ্গে মিলিয়ে নিন।')}finally{await worker.terminate();}
    }else{
     const doc=await PDFDocument.load(await files[0].arrayBuffer());setNotice('PDF ঠিকভাবে খোলা হয়েছে। মোট পৃষ্ঠা: '+doc.getPageCount());
    }
@@ -120,7 +120,7 @@ export default function App(){
     {active==='split'&&<label className="range-field">Pages to extract <input value={pageRange} onChange={e=>setPageRange(e.target.value)} placeholder="Example: 1-3,5,8-10"/><small>কমা দিয়ে আলাদা পৃষ্ঠা, অথবা 1-3 এর মতো range লিখুন।</small></label>}
     <div className="actions"><button className="primary" onClick={process} disabled={busy}>{busy?<RefreshCw className="spin" size={17}/>:<Download size={17}/>} {busy?'Processing…':active==='info'?'Read PDF details':active==='ocr'?'Recognize text':'Process & download'}</button><button className="secondary" onClick={reset}>Clear</button></div>
     {notice&&<div className="notice">{notice}</div>}
-    {ocrText&&<div className="ocr-result"><div className="result-head"><b>Recognized text — বাংলা / English</b><div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button className="secondary" onClick={()=>{setOcrText(formatReceiptOcr(ocrText));setNotice('লেখা পরিষ্কারভাবে সাজানো হয়েছে।');}}>রসিদ সাজান</button><button className="secondary" onClick={async()=>{try{await navigator.clipboard.writeText(ocrText);setNotice('OCR-এর বাংলা/ইংরেজি লেখা কপি হয়েছে।');}catch{const box=document.querySelector('.ocr-result textarea');if(box){box.focus();box.select();setNotice('লেখা সিলেক্ট করা হয়েছে—Copy চাপুন।');}}}}>বাংলা লেখা Copy করুন</button></div></div><textarea value={ocrText} onChange={e=>setOcrText(e.target.value)} rows={8}/><small>OCR-এ ভুল থাকলে এখানে ঠিক করে তারপর Copy করুন।</small></div>}
+    {ocrText&&<div className="ocr-result"><div className="result-head"><b>হুবহু OCR Result — বাংলা / English</b><div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button className="secondary" onClick={async()=>{try{await navigator.clipboard.writeText(ocrText);setNotice('OCR-এ পাওয়া লেখা অপরিবর্তিতভাবে কপি হয়েছে।');}catch{const box=document.querySelector('.ocr-result textarea');if(box){box.focus();box.select();setNotice('লেখা সিলেক্ট করা হয়েছে—Copy চাপুন।');}}}}>Copy text</button></div></div><textarea value={ocrText} onChange={e=>setOcrText(e.target.value)} rows={8}/><small>OCR-এ ভুল থাকলে এখানে ঠিক করে তারপর Copy করুন।</small></div>}
    </> }</section>
    <footer><span>© 2026 AI Smart All Info</span><span>Simple document tools for everyone</span></footer>
   </main>
