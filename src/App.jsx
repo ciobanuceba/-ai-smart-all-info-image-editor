@@ -15,6 +15,33 @@ const tools = [
  {id:'rotate',name:'Rotate PDF',desc:'Rotate every page in a PDF by 90 degrees.',icon:RefreshCw,tag:'PDF TOOL'},
  {id:'pdfedit',name:'PDF Editor',desc:'Preview pages, cover areas, add text and images, then download.',icon:FileText,tag:'NEW TOOL'}
 ];
+function formatReceiptOcr(raw) {
+ const digitMap = {'০':'0','১':'1','২':'2','৩':'3','৪':'4','৫':'5','৬':'6','৭':'7','৮':'8','৯':'9'};
+ let text = String(raw || '').replace(/[০-৯]/g, d => digitMap[d]).replace(/[ \\t]+/g,' ').replace(/\\r/g,'');
+ const lines = text.split('\\n').map(x=>x.trim()).filter(Boolean);
+ const receipt = /সেন্ড\\s*মানি|send\\s*money|ট্রানজেকশন|transaction|পরিমাণ|সর্বমোট|প্রাপককে|খরচ|চার্জ/i.test(text);
+ if (!receipt) return lines.join('\\n');
+ const clean = lines.map(line=>line.replace(/^[-•|]+|[-•|]+$/g,'').trim()).filter(Boolean);
+ const patterns = [
+  [/সেন্ড\\s*মানি|send\\s*money|সফল|successful/i, 'সেন্ড মানি সফল'],
+  [/পরিমাণ|amount/i, 'পরিমাণ'],
+  [/খরচ|চার্জ|fee|charge/i, 'খরচ'],
+  [/ট্রানজেকশন\\s*আইডি|transaction\\s*id|trx\\s*id/i, 'ট্রানজেকশন আইডি'],
+  [/সময়|সময়|time|date/i, 'সময়'],
+  [/সর্বমোট|মোট|total/i, 'সর্বমোট'],
+  [/প্রাপককে জানান|প্রাপক|recipient/i, 'প্রাপককে জানান']
+ ];
+ const output=[];
+ for (const line of clean) {
+  const match=patterns.find(([re])=>re.test(line));
+  if (!match) { output.push(line); continue; }
+  const value=line.replace(match[0],'').replace(/^[:：\\- ]+/,'').trim();
+  const label=match[1];
+  if(label==='সেন্ড মানি সফল') output.push(value ? label+' — '+value : label);
+  else output.push(value ? label+' '+value : label);
+ }
+ return [...new Set(output)].join('\\n');
+}
 function AdminLogin(){return <main style={{minHeight:'100vh',display:'grid',placeItems:'center',padding:20,background:'#0c1422',color:'#eef'}}><section style={{width:'min(100%,420px)',padding:28,background:'#111d2e',border:'1px solid #30415c',borderRadius:16}}><a href='/' style={{color:'#a9a0ff'}}>← Back to tools</a><h1>Admin login</h1><p>Admin access is being connected securely. Please do not enter a real password yet.</p><label>Email<input type='email' placeholder='Admin email' style={{display:'block',width:'100%',padding:12,margin:'8px 0 18px'}} /></label><label>Password<input type='password' placeholder='Password' style={{display:'block',width:'100%',padding:12,margin:'8px 0 18px'}} /></label><button type='button' onClick={()=>alert('Secure admin authentication is not active yet.')} style={{width:'100%',padding:12,background:'#8178ef',color:'white',border:0,borderRadius:8}}>Sign in</button></section></main>;}
 export default function App(){
  if((window.location.pathname.endsWith('/')?window.location.pathname.slice(0,-1):window.location.pathname)==='/admin') return <AdminLogin/>;
@@ -61,7 +88,7 @@ export default function App(){
     doc.getPages().forEach(p=>p.setRotation({angle:(p.getRotation().angle+90)%360}));
     download(new Blob([await doc.save()],{type:'application/pdf'}),'rotated-document.pdf');setNotice('PDF পৃষ্ঠাগুলো ৯০ ডিগ্রি ঘোরানো হয়েছে।');
    }else if(active==='ocr'){
-    const worker=await createWorker('ben+eng');try{const result=await worker.recognize(files[0]);setOcrText(result.data.text||'কোনো লেখা পাওয়া যায়নি।');setNotice('বাংলা ও ইংরেজি লেখা শনাক্ত করা হয়েছে।')}finally{await worker.terminate();}
+    const worker=await createWorker('ben+eng');try{const result=await worker.recognize(files[0]);setOcrText(formatReceiptOcr(result.data.text||'কোনো লেখা পাওয়া যায়নি।'));setNotice('বাংলা ও ইংরেজি লেখা শনাক্ত করে পরিষ্কারভাবে সাজানো হয়েছে।')}finally{await worker.terminate();}
    }else{
     const doc=await PDFDocument.load(await files[0].arrayBuffer());setNotice('PDF ঠিকভাবে খোলা হয়েছে। মোট পৃষ্ঠা: '+doc.getPageCount());
    }
@@ -85,7 +112,7 @@ export default function App(){
     {active==='split'&&<label className="range-field">Pages to extract <input value={pageRange} onChange={e=>setPageRange(e.target.value)} placeholder="Example: 1-3,5,8-10"/><small>কমা দিয়ে আলাদা পৃষ্ঠা, অথবা 1-3 এর মতো range লিখুন।</small></label>}
     <div className="actions"><button className="primary" onClick={process} disabled={busy}>{busy?<RefreshCw className="spin" size={17}/>:<Download size={17}/>} {busy?'Processing…':active==='info'?'Read PDF details':active==='ocr'?'Recognize text':'Process & download'}</button><button className="secondary" onClick={reset}>Clear</button></div>
     {notice&&<div className="notice">{notice}</div>}
-    {ocrText&&<div className="ocr-result"><div className="result-head"><b>Recognized text — বাংলা / English</b><button className="secondary" onClick={async()=>{try{await navigator.clipboard.writeText(ocrText);setNotice('OCR-এর বাংলা/ইংরেজি লেখা কপি হয়েছে।');}catch{const box=document.querySelector('.ocr-result textarea');if(box){box.focus();box.select();setNotice('লেখা সিলেক্ট করা হয়েছে—Copy চাপুন।');}}}}>বাংলা লেখা Copy করুন</button></div><textarea value={ocrText} onChange={e=>setOcrText(e.target.value)} rows={8}/><small>OCR-এ ভুল থাকলে এখানে ঠিক করে তারপর Copy করুন।</small></div>}
+    {ocrText&&<div className="ocr-result"><div className="result-head"><b>Recognized text — বাংলা / English</b><div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button className="secondary" onClick={()=>{setOcrText(formatReceiptOcr(ocrText));setNotice('লেখা পরিষ্কারভাবে সাজানো হয়েছে।');}}>রসিদ সাজান</button><button className="secondary" onClick={async()=>{try{await navigator.clipboard.writeText(ocrText);setNotice('OCR-এর বাংলা/ইংরেজি লেখা কপি হয়েছে।');}catch{const box=document.querySelector('.ocr-result textarea');if(box){box.focus();box.select();setNotice('লেখা সিলেক্ট করা হয়েছে—Copy চাপুন।');}}}}>বাংলা লেখা Copy করুন</button></div></div><textarea value={ocrText} onChange={e=>setOcrText(e.target.value)} rows={8}/><small>OCR-এ ভুল থাকলে এখানে ঠিক করে তারপর Copy করুন।</small></div>}
    </> }</section>
    <footer><span>© 2026 AI Smart All Info</span><span>Simple document tools for everyone</span></footer>
   </main>
