@@ -52,6 +52,7 @@ export default function PdfEditor() {
   const [originalFontSize, setOriginalFontSize] = useState(12);
   const [originalTextBold, setOriginalTextBold] = useState(true);
   const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrText, setOcrText] = useState('');
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
   const scrollRef = useRef(null);
@@ -158,7 +159,14 @@ export default function PdfEditor() {
     setMessage('ছবির ভেতরের লেখা খোঁজা হচ্ছে। একটু অপেক্ষা করুন…');
     try {
       // OCR reads the rendered PDF page, so it can detect text that is part of a scanned image.
-      const result = await recognize(canvasRef.current, 'eng+ben');
+      const result = await recognize(canvasRef.current, 'ben+eng', {
+        logger: info => {
+          if (info.status === 'loading language traineddata' || info.status === 'recognizing text') {
+            setMessage(info.status === 'recognizing text' ? 'বাংলা ও ইংরেজি লেখা পড়া হচ্ছে…' : 'বাংলা OCR ভাষা প্রস্তুত হচ্ছে…');
+          }
+        }
+      });
+      setOcrText(String(result.data?.text || '').trim());
       const words = (result.data?.words || [])
         .filter(word => word.text && word.text.trim() && word.confidence >= 25)
         .map((word, index) => {
@@ -685,12 +693,22 @@ export default function PdfEditor() {
         <button className={tool==='image'?'chosen':''} onClick={()=>setTool('image')}><ImagePlus size={16}/> Add image</button>
         <button type="button" onClick={()=>setShowSignaturePad(v=>!v)}>✍️ Draw Signature</button>
         <button type="button" onClick={recognizeImageText} disabled={ocrBusy}>{ocrBusy ? 'ছবি পড়া হচ্ছে…' : 'ছবির লেখা খুঁজুন (OCR)'}</button>
+        <button type="button" onClick={async()=>{if(!ocrText.trim())return;try{await navigator.clipboard.writeText(ocrText);setMessage('OCR থেকে পাওয়া বাংলা/ইংরেজি লেখা কপি হয়েছে।');}catch{const area=document.querySelector('[data-ocr-text]');if(area){area.focus();area.select();setMessage('লেখা সিলেক্ট হয়েছে—Copy চাপুন।');}}}} disabled={!ocrText.trim()}>OCR লেখা Copy</button>
         <button onClick={copySelected} disabled={!selected && !originalSelected}><Copy size={16}/> Copy</button>
         <button onClick={pasteItem} disabled={!clipboard}><ClipboardPaste size={16}/> Paste</button>
         <button onClick={undo} disabled={!history.length}><Undo2 size={16}/> Undo</button>
         <button onClick={redo} disabled={!redoHistory.length}>↪️ Redo</button>
         <button onClick={deleteSelected} disabled={!selected}><Trash2 size={16}/> Delete</button>
       </div>
+      {ocrText && <div className="pdf-text-controls" style={{display:'flex',flexDirection:'column',gap:8,padding:12,margin:'10px 0',border:'1px solid #52617a',borderRadius:12}}>
+        <b>OCR Result — বাংলা/ইংরেজি লেখা</b>
+        <textarea data-ocr-text value={ocrText} onChange={e=>setOcrText(e.target.value)} rows={6} style={{width:'100%',boxSizing:'border-box',fontSize:16,lineHeight:1.6}} placeholder="OCR থেকে পাওয়া লেখা এখানে দেখাবে"/>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+          <button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(ocrText);setMessage('OCR লেখা কপি হয়েছে।');}catch{const area=document.querySelector('[data-ocr-text]');if(area){area.focus();area.select();setMessage('লেখা সিলেক্ট হয়েছে—Copy চাপুন।');}}}}>বাংলা লেখা Copy করুন</button>
+          <button type="button" onClick={()=>setOcrText('')}>Clear</button>
+        </div>
+        <small>OCR-এ ভুল থাকলে এখানে সরাসরি ঠিক করে তারপর Copy করুন। পরিষ্কার ছবি ও সোজা লেখা হলে ফল ভালো হয়।</small>
+      </div>}
       {showSignaturePad && <div className="pdf-text-controls" style={{display:'flex',flexDirection:'column',gap:10,padding:12,margin:'10px 0',border:'1px solid #52617a',borderRadius:12}}>
         <b>✍️ Draw Signature — আঙুল দিয়ে স্বাক্ষর করুন</b>
         <canvas ref={signatureCanvasRef} width={900} height={270} style={{width:'100%',height:150,background:'#ffffff',border:'1px solid #8b96a8',borderRadius:8,touchAction:'none'}} onPointerDown={startSignature} onPointerMove={drawSignature} onPointerUp={stopSignature} onPointerCancel={stopSignature}/>
