@@ -125,23 +125,46 @@ export default function PdfEditor() {
 
   const loadFile = async (f) => {
     if (!f) return;
-    if (f.type !== 'application/pdf' && !f.name.toLowerCase().endsWith('.pdf')) {
-      setMessage('অনুগ্রহ করে একটি PDF ফাইল নির্বাচন করুন।');
+    const isPdf = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
+    const isImage = f.type.startsWith('image/') || /\\.(png|jpe?g|webp|bmp)$/i.test(f.name);
+    if (!isPdf && !isImage) {
+      setMessage('PDF, JPG, PNG বা WebP ফাইল নির্বাচন করুন।');
       return;
     }
     setBusy(true); setMessage('');
     try {
-      const bytes = await f.arrayBuffer();
-      // PDF.js may transfer/detach the buffer it receives. Keep a separate untouched copy for pdf-lib export.
+      let bytes;
+      if (isPdf) {
+        bytes = await f.arrayBuffer();
+      } else {
+        // Turn the uploaded image into a one-page PDF background so every existing editor tool works on it.
+        const imageUrl = URL.createObjectURL(f);
+        try {
+          const img = new Image();
+          await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = () => reject(new Error('ছবিটি খোলা যায়নি।')); img.src = imageUrl; });
+          const canvas = document.createElement('canvas');
+          canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0);
+          const out = await PDFDocument.create();
+          const png = await out.embedPng(await new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('ছবি রূপান্তর করা যায়নি।')), 'image/png')).then(blob => blob.arrayBuffer()));
+          const page = out.addPage([img.naturalWidth, img.naturalHeight]);
+          page.drawImage(png, { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight });
+          bytes = await out.save();
+        } finally { URL.revokeObjectURL(imageUrl); }
+      }
+      // Keep one copy for export; PDF.js may transfer its own buffer.
       const exportBytes = bytes.slice(0);
       const previewBytes = bytes.slice(0);
       const loaded = await pdfjsLib.getDocument({ data: new Uint8Array(previewBytes) }).promise;
       setFile(f); setPdfBytes(exportBytes); setPdfDoc(loaded); setPageCount(loaded.numPages);
       setPage(1); setItems([]); setHistory([]); setRedoHistory([]); setSelected(null); setPanOffset({ x: 0, y: 0 });
       setOriginalTextItems([]); setOriginalSelected(null); setOriginalTextValue('');
-      setMessage('PDF খোলা হয়েছে। সম্পাদনা শুরু করতে টুল নির্বাচন করুন।');
+      setDownloadUrl('');
+      setMessage(isImage ? 'ছবি খোলা হয়েছে। এখন Cover, Text, OCR, Copy Area, Signature, Undo/Redo-সহ PDF Editor-এর সব টুল ব্যবহার করতে পারবেন। Save করলে সম্পাদিত PDF ডাউনলোড হবে।' : 'PDF খোলা হয়েছে। সম্পাদনা শুরু করতে টুল নির্বাচন করুন।');
     } catch (err) {
-      setMessage('PDF খোলা যায়নি। ফাইলটি password-protected বা damaged হতে পারে।');
+      setMessage((isImage ? 'ছবি' : 'PDF') + ' খোলা যায়নি: ' + (err?.message || 'ফাইলটি সঠিক নয়।'));
     } finally { setBusy(false); }
   };
 
@@ -681,7 +704,7 @@ export default function PdfEditor() {
     <div className="pdf-editor-heading"><div><span className="pdf-editor-kicker">PDF WORKSPACE</span><h2>PDF Editor</h2><p>মূল PDF রেখে তার ওপর লেখা, ছবি ও whiteout যোগ করুন।</p></div>
       {pdfDoc && <button className="pdf-save" onClick={exportPdf} disabled={busy}><Download size={16}/>{busy ? 'Working…' : 'Save & Download'}</button>}
     </div>
-    {!pdfDoc ? <label className="pdf-upload"><input type="file" accept="application/pdf,.pdf" onChange={e => loadFile(e.target.files?.[0])} hidden/><UploadCloud size={30}/><b>{busy ? 'PDF খোলা হচ্ছে…' : 'PDF নির্বাচন করুন'}</b><span>আপনার ফোন বা কম্পিউটার থেকে PDF আপলোড করুন</span><small>ফাইল এই ব্রাউজারেই প্রসেস হবে</small></label> :
+    {!pdfDoc ? <label className="pdf-upload"><input type="file" accept="application/pdf,.pdf,image/png,image/jpeg,image/webp,image/bmp" onChange={e => loadFile(e.target.files?.[0])} hidden/><UploadCloud size={30}/><b>{busy ? 'ফাইল খোলা হচ্ছে…' : 'PDF অথবা ছবি নির্বাচন করুন'}</b><span>আপনার ফোন থেকে PDF, JPG, PNG বা WebP আপলোড করুন</span><small>ছবি খুললেও PDF Editor-এর সব টুল ব্যবহার করা যাবে; Save করলে PDF হবে</small></label> :
     <>
       <div className="pdf-toolbar">
         <button className={tool==='select'?'chosen':''} onClick={()=>setTool('select')}><MousePointer2 size={16}/> Select / Move</button>
