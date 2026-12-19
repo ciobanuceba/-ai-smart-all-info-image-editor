@@ -17,16 +17,16 @@ const tools = [
 ];
 function formatReceiptOcr(raw) {
  const digitMap = {'০':'0','১':'1','২':'2','৩':'3','৪':'4','৫':'5','৬':'6','৭':'7','৮':'8','৯':'9'};
- let text = String(raw || '').replace(/[০-৯]/g, d => digitMap[d]).replace(/[ \\t]+/g,' ').replace(/\\r/g,'');
- const lines = text.split('\\n').map(x=>x.trim()).filter(Boolean);
- const receipt = /সেন্ড\\s*মানি|send\\s*money|ট্রানজেকশন|transaction|পরিমাণ|সর্বমোট|প্রাপককে|খরচ|চার্জ/i.test(text);
- if (!receipt) return lines.join('\\n');
+ let text = String(raw || '').replace(/[০-৯]/g, d => digitMap[d]).replace(/[ \t]+/g,' ').replace(/\r/g,'');
+ const lines = text.split('\n').map(x=>x.trim()).filter(Boolean);
+ const receipt = /সেন্ড\s*মানি|send\s*money|ট্রানজেকশন|transaction|পরিমাণ|সর্বমোট|প্রাপককে|খরচ|চার্জ/i.test(text);
+ if (!receipt) return lines.join('\n');
  const clean = lines.map(line=>line.replace(/^[-•|]+|[-•|]+$/g,'').trim()).filter(Boolean);
  const patterns = [
-  [/সেন্ড\\s*মানি|send\\s*money|সফল|successful/i, 'সেন্ড মানি সফল'],
+  [/সেন্ড\s*মানি|send\s*money|সফল|successful/i, 'সেন্ড মানি সফল'],
   [/পরিমাণ|amount/i, 'পরিমাণ'],
   [/খরচ|চার্জ|fee|charge/i, 'খরচ'],
-  [/ট্রানজেকশন\\s*আইডি|transaction\\s*id|trx\\s*id/i, 'ট্রানজেকশন আইডি'],
+  [/ট্রানজেকশন\s*আইডি|transaction\s*id|trx\s*id/i, 'ট্রানজেকশন আইডি'],
   [/সময়|সময়|time|date/i, 'সময়'],
   [/সর্বমোট|মোট|total/i, 'সর্বমোট'],
   [/প্রাপককে জানান|প্রাপক|recipient/i, 'প্রাপককে জানান']
@@ -35,12 +35,12 @@ function formatReceiptOcr(raw) {
  for (const line of clean) {
   const match=patterns.find(([re])=>re.test(line));
   if (!match) { output.push(line); continue; }
-  const value=line.replace(match[0],'').replace(/^[:：\\- ]+/,'').trim();
+  const value=line.replace(match[0],'').replace(/^[:：\- ]+/,'').trim();
   const label=match[1];
   if(label==='সেন্ড মানি সফল') output.push(value ? label+' — '+value : label);
   else output.push(value ? label+' '+value : label);
  }
- return [...new Set(output)].join('\\n');
+ return [...new Set(output)].join('\n');
 }
 function AdminLogin(){return <main style={{minHeight:'100vh',display:'grid',placeItems:'center',padding:20,background:'#0c1422',color:'#eef'}}><section style={{width:'min(100%,420px)',padding:28,background:'#111d2e',border:'1px solid #30415c',borderRadius:16}}><a href='/' style={{color:'#a9a0ff'}}>← Back to tools</a><h1>Admin login</h1><p>Admin access is being connected securely. Please do not enter a real password yet.</p><label>Email<input type='email' placeholder='Admin email' style={{display:'block',width:'100%',padding:12,margin:'8px 0 18px'}} /></label><label>Password<input type='password' placeholder='Password' style={{display:'block',width:'100%',padding:12,margin:'8px 0 18px'}} /></label><button type='button' onClick={()=>alert('Secure admin authentication is not active yet.')} style={{width:'100%',padding:12,background:'#8178ef',color:'white',border:0,borderRadius:8}}>Sign in</button></section></main>;}
 export default function App(){
