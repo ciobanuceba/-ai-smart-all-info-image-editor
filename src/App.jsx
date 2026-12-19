@@ -17,30 +17,38 @@ const tools = [
 ];
 function formatReceiptOcr(raw) {
  const digitMap = {'০':'0','১':'1','২':'2','৩':'3','৪':'4','৫':'5','৬':'6','৭':'7','৮':'8','৯':'9'};
- let text = String(raw || '').replace(/[০-৯]/g, d => digitMap[d]).replace(/[ \t]+/g,' ').replace(/\r/g,'');
- const lines = text.split('\n').map(x=>x.trim()).filter(Boolean);
- const receipt = /সেন্ড\s*মানি|send\s*money|ট্রানজেকশন|transaction|পরিমাণ|সর্বমোট|প্রাপককে|খরচ|চার্জ/i.test(text);
- if (!receipt) return lines.join('\n');
- const clean = lines.map(line=>line.replace(/^[-•|]+|[-•|]+$/g,'').trim()).filter(Boolean);
- const patterns = [
-  [/সেন্ড\s*মানি|send\s*money|সফল|successful/i, 'সেন্ড মানি সফল'],
-  [/পরিমাণ|amount/i, 'পরিমাণ'],
-  [/খরচ|চার্জ|fee|charge/i, 'খরচ'],
-  [/ট্রানজেকশন\s*আইডি|transaction\s*id|trx\s*id/i, 'ট্রানজেকশন আইডি'],
-  [/সময়|সময়|time|date/i, 'সময়'],
-  [/সর্বমোট|মোট|total/i, 'সর্বমোট'],
-  [/প্রাপককে জানান|প্রাপক|recipient/i, 'প্রাপককে জানান']
- ];
- const output=[];
- for (const line of clean) {
-  const match=patterns.find(([re])=>re.test(line));
-  if (!match) { output.push(line); continue; }
-  const value=line.replace(match[0],'').replace(/^[:：\- ]+/,'').trim();
-  const label=match[1];
-  if(label==='সেন্ড মানি সফল') output.push(value ? label+' — '+value : label);
-  else output.push(value ? label+' '+value : label);
- }
- return [...new Set(output)].join('\n');
+ const text = String(raw || '').replace(/[০-৯]/g, d => digitMap[d]).replace(/\r/g,'');
+ const lines = text.split('\n').map(s => s.replace(/[ \t]+/g,' ').trim()).filter(Boolean);
+ if (!/সেন্ড\s*মানি|send\s*money|ট্রানজেকশন|transaction|পরিমাণ|সর্বমোট|প্রাপককে|খরচ|চার্জ/i.test(text)) return lines.join('\n');
+ const get = (re) => {
+  for (let i=0;i<lines.length;i++) {
+   if (!re.test(lines[i])) continue;
+   let value = lines[i].replace(re,'').replace(/^[\s:：\-–—]+/,'').trim();
+   if (!value && lines[i+1] && !/(পরিমাণ|amount|খরচ|চার্জ|fee|charge|ট্রানজেকশন|transaction|সময়|সময়|time|date|সর্বমোট|মোট|total|প্রাপক|recipient)/i.test(lines[i+1])) value=lines[i+1].trim();
+   return value;
+  }
+  return '';
+ };
+ const headerLine = lines.find(s => /সেন্ড\s*মানি|send\s*money/i.test(s)) || '';
+ const phone = lines.find(s => /^\+?[\d][\d\s-]{7,}$/.test(s)) || '';
+ const amount = get(/.*?(?:পরিমাণ|amount)\s*/i);
+ const fee = get(/.*?(?:খরচ|চার্জ|fee|charge)\s*/i);
+ const trx = get(/.*?(?:ট্রানজেকশন\s*আইডি|transaction\s*id|trx\s*id)\s*/i);
+ const time = get(/.*?(?:সময়|সময়|time|date)\s*/i);
+ const total = get(/.*?(?:সর্বমোট|মোট|total)\s*/i);
+ const recipient = /প্রাপককে জানান|প্রাপক|recipient/i.test(text);
+ const message = /মেসেজ|message/i.test(text);
+ const cleanValue = s => s.replace(/[|[\]{}<>]/g,'').replace(/\s+/g,' ').trim();
+ const output = ['সেন্ড মানি সফল'];
+ if (phone) output.push(cleanValue(phone));
+ if (amount) output.push('পরিমাণ: '+cleanValue(amount));
+ if (fee) output.push('খরচ: '+cleanValue(fee));
+ if (trx) output.push('ট্রানজেকশন আইডি: '+cleanValue(trx));
+ if (time) output.push('সময়: '+cleanValue(time));
+ if (total) output.push('সর্বমোট: '+cleanValue(total));
+ if (recipient) output.push('প্রাপককে জানান');
+ if (message) output.push('মেসেজ');
+ return output.join('\n');
 }
 function AdminLogin(){return <main style={{minHeight:'100vh',display:'grid',placeItems:'center',padding:20,background:'#0c1422',color:'#eef'}}><section style={{width:'min(100%,420px)',padding:28,background:'#111d2e',border:'1px solid #30415c',borderRadius:16}}><a href='/' style={{color:'#a9a0ff'}}>← Back to tools</a><h1>Admin login</h1><p>Admin access is being connected securely. Please do not enter a real password yet.</p><label>Email<input type='email' placeholder='Admin email' style={{display:'block',width:'100%',padding:12,margin:'8px 0 18px'}} /></label><label>Password<input type='password' placeholder='Password' style={{display:'block',width:'100%',padding:12,margin:'8px 0 18px'}} /></label><button type='button' onClick={()=>alert('Secure admin authentication is not active yet.')} style={{width:'100%',padding:12,background:'#8178ef',color:'white',border:0,borderRadius:8}}>Sign in</button></section></main>;}
 export default function App(){
