@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PDFDocument } from 'pdf-lib';
+import JSZip from 'jszip';
 import { recognize } from 'tesseract.js';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
@@ -41,6 +42,7 @@ export default function PdfEditor() {
   const [message, setMessage] = useState('');
   const [downloadUrl, setDownloadUrl] = useState('');
   const [downloadName, setDownloadName] = useState('edited.pdf');
+  const [editedPdfBytes, setEditedPdfBytes] = useState(null);
   const [drag, setDrag] = useState(null);
   const [clipboard, setClipboard] = useState(null);
   const [originalTextItems, setOriginalTextItems] = useState([]);
@@ -161,7 +163,7 @@ export default function PdfEditor() {
       setFile(f); setPdfBytes(exportBytes); setPdfDoc(loaded); setPageCount(loaded.numPages);
       setPage(1); setItems([]); setHistory([]); setRedoHistory([]); setSelected(null); setPanOffset({ x: 0, y: 0 });
       setOriginalTextItems([]); setOriginalSelected(null); setOriginalTextValue('');
-      setDownloadUrl('');
+      setDownloadUrl(''); setEditedPdfBytes(null);
       setMessage(isImage ? 'ছবি খোলা হয়েছে। এখন Cover, Text, OCR, Copy Area, Signature, Undo/Redo-সহ PDF Editor-এর সব টুল ব্যবহার করতে পারবেন। Save করলে সম্পাদিত PDF ডাউনলোড হবে।' : 'PDF খোলা হয়েছে। সম্পাদনা শুরু করতে টুল নির্বাচন করুন।');
     } catch (err) {
       setMessage((isImage ? 'ছবি' : 'PDF') + ' খোলা যায়নি: ' + (err?.message || 'ফাইলটি সঠিক নয়।'));
@@ -617,10 +619,41 @@ export default function PdfEditor() {
       const url = URL.createObjectURL(blob);
       const name = (file?.name || 'document.pdf').replace(/\.pdf$/i, '') + '-edited.pdf';
       if (downloadUrl) URL.revokeObjectURL(downloadUrl);
-      setDownloadUrl(url); setDownloadName(name);
+      setDownloadUrl(url); setDownloadName(name); setEditedPdfBytes(bytes);
       setMessage('সম্পাদিত PDF-এর Preview তৈরি হয়েছে। ভালোভাবে দেখে তারপর Download চাপুন।');
     } catch (err) {
       setMessage('PDF তৈরি করা যায়নি: ' + (err?.message || 'অজানা সমস্যা'));
+    } finally { setBusy(false); }
+  };
+
+  const downloadEditedImages = async (format) => {
+    if (!editedPdfBytes) return;
+    setBusy(true);
+    setMessage(format.toUpperCase() + ' ছবি তৈরি হচ্ছে…');
+    try {
+      const doc = await pdfjsLib.getDocument({ data: new Uint8Array(editedPdfBytes.slice(0)) }).promise;
+      const zip = new JSZip();
+      for (let i = 1; i <= doc.numPages; i++) {
+        const p = await doc.getPage(i);
+        const viewport = p.getViewport({ scale: 2 });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        await p.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, format === 'jpg' ? 'image/jpeg' : 'image/png', format === 'jpg' ? 0.94 : undefined));
+        if (!blob) throw new Error('ছবি তৈরি করা যায়নি।');
+        zip.file('page-' + String(i).padStart(2, '0') + '.' + format, blob);
+      }
+      const archive = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(archive);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = (downloadName.replace(/\.pdf$/i, '') || 'edited-document') + '-' + format.toUpperCase() + '.zip';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setMessage(doc.numPages + ' পৃষ্ঠার ' + format.toUpperCase() + ' ছবি ZIP ফাইলে ডাউনলোড হয়েছে।');
+    } catch (err) {
+      setMessage('ছবি ডাউনলোড করা যায়নি: ' + (err?.message || 'অজানা সমস্যা'));
     } finally { setBusy(false); }
   };
 
@@ -832,6 +865,9 @@ export default function PdfEditor() {
       <div style={{display:'flex',gap:10,flexWrap:'wrap',marginTop:12}}>
         <a href={downloadUrl} target="_blank" rel="noreferrer" style={{padding:'10px 14px',border:'1px solid currentColor',borderRadius:8}}>নতুন ট্যাবে Preview</a>
         <a href={downloadUrl} download={downloadName} style={{padding:'10px 14px',background:'#6256d9',color:'#fff',borderRadius:8,fontWeight:700}}>Download edited PDF</a>
+        <button type="button" disabled={busy} onClick={()=>downloadEditedImages('jpg')} style={{padding:'10px 14px',border:'1px solid currentColor',borderRadius:8}}>Download JPG</button>
+        <button type="button" disabled={busy} onClick={()=>downloadEditedImages('png')} style={{padding:'10px 14px',border:'1px solid currentColor',borderRadius:8}}>Download PNG</button>
+        <small style={{flexBasis:'100%'}}>JPG/PNG-তে প্রতিটি PDF পৃষ্ঠা আলাদা ছবি হবে; একাধিক পৃষ্ঠা হলে ZIP ফাইলে পাবেন।</small>
       </div>
     </section>}
     <div className="pdf-editor-note"><b>গুরুত্বপূর্ণ:</b> Cover area নির্বাচিত জায়গার ওপর রঙের অংশ বসায়; নিচের পুরোনো লেখা/ছবি PDF-এর ভেতরে থাকে। জটিল ব্যাকগ্রাউন্ড স্বয়ংক্রিয়ভাবে পুনর্গঠন করা হয় না। সম্পাদিত কপি ডাউনলোড হবে, আসল ফাইল বদলাবে না।</div>
