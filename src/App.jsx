@@ -9,6 +9,7 @@ import ImageJoinEditor from './ImageJoinEditor.jsx';
 const tools = [
  {id:'merge',name:'Merge PDF',desc:'Combine several PDF files into one document.',icon:Files,tag:'POPULAR'},
  {id:'split',name:'Split PDF',desc:'Extract a page or a page range from a PDF.',icon:Scissors,tag:'PDF TOOL'},
+ {id:'stack2',name:'2-Page Combine (Top–Bottom)',desc:'Place two PDF pages together on one tall page for joint viewing and editing.',icon:Files,tag:'NEW TOOL'},
  {id:'image',name:'Image converter',desc:'Convert common images into PNG or JPEG.',icon:FileImage,tag:'IMAGE TOOL'},
  {id:'ocr',name:'Image to text (OCR)',desc:'Recognize text in a photo or scanned image.',icon:ScanText,tag:'SMART TOOL'},
  {id:'info',name:'PDF information',desc:'Check page count and document details.',icon:FileText,tag:'PDF TOOL'},
@@ -78,6 +79,22 @@ export default function App(){
     const zip=new JSZip();let index=1;
     for(const page of [...selected].sort((a,b)=>a-b)){const out=await PDFDocument.create();const [copy]=await out.copyPages(doc,[page]);out.addPage(copy);zip.file('page-'+(page+1)+'.pdf',await out.save());index++;}
     download(await zip.generateAsync({type:'blob'}),'split-pages.zip');setNotice('নির্বাচিত '+selected.size+'টি পৃষ্ঠা ZIP ফাইলে ডাউনলোড হয়েছে।');
+   }else if(active==='stack2'){
+    const sourceBytes=await files[0].arrayBuffer();
+    const source=await PDFDocument.load(sourceBytes);
+    const requested=pageRange.split(',').map(v=>Number(v.trim()));
+    if(requested.length!==2||requested.some(n=>!Number.isInteger(n)||n<1||n>source.getPageCount())||requested[0]===requested[1]) throw new Error('দুটি আলাদা পৃষ্ঠা লিখুন, যেমন 1,2। মোট পৃষ্ঠা: '+source.getPageCount());
+    const out=await PDFDocument.create();
+    const embedded=await out.embedPdf(sourceBytes,requested.map(n=>n-1));
+    const widths=embedded.map(p=>p.width), heights=embedded.map(p=>p.height);
+    const pageWidth=Math.max(...widths);
+    const scaledHeights=embedded.map((p,i)=>p.height*(pageWidth/widths[i]));
+    const pageHeight=scaledHeights.reduce((a,b)=>a+b,0);
+    const target=out.addPage([pageWidth,pageHeight]);
+    let y=pageHeight;
+    embedded.forEach((p,i)=>{const h=scaledHeights[i];y-=h;target.drawPage(p,{x:0,y,width:pageWidth,height:h});});
+    download(new Blob([await out.save()],{type:'application/pdf'}),'two-pages-top-bottom.pdf');
+    setNotice('Page '+requested[0]+' উপরে এবং Page '+requested[1]+' নিচে রেখে একটি লম্বা PDF তৈরি হয়েছে। এটি PDF Editor-এ খুলে একসঙ্গে সম্পাদনা করতে পারবেন।');
    }else if(active==='image'){
     const f=files[0],img=new Image(),url=URL.createObjectURL(f);
     await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error('এই image খোলা যাচ্ছে না।'));img.src=url;});
@@ -132,8 +149,9 @@ export default function App(){
    <section className="workspace">{active==='pdfedit'?<PdfEditor/>:active==='imagejoin'?<ImageJoinEditor/>:<><div className="work-title"><div><span className="eyebrow">SELECTED TOOL</span><h2>{current.name}</h2><p>{current.desc}</p></div><span className="ready"><CheckCircle2 size={15}/> Ready</span></div>
     <div className="dropzone" onClick={()=>picker.current?.click()}><input ref={picker} type="file" accept={accept} multiple={active==='merge'||active==='imagepdf'} onChange={choose} hidden/><div className="upload-icon"><UploadCloud size={26}/></div><b>Choose {active==='merge'?'PDF files':active==='image'||active==='ocr'?'an image':active==='imagepdf'?'image files':'a PDF file'}</b><p>Tap to browse files on your device</p><span className="file-limit">{active==='merge'?'Select two or more PDF files':active==='image'||active==='ocr'||active==='imagepdf'?'JPG and PNG images':'PDF documents supported'}</span></div>
     {files.length>0&&<div className="file-list">{files.map((f,i)=><div className="file-row" key={i}><FileText size={18}/><span>{f.name}</span><small>{(f.size/1024/1024).toFixed(2)} MB</small><button className="remove" onClick={()=>setFiles(old=>old.filter((_,n)=>n!==i))}><Trash2 size={15}/></button></div>)}</div>}
+    {active==='stack2'&&<label className="range-field">যে দুটি পৃষ্ঠা একসঙ্গে বসাবেন <input value={pageRange} onChange={e=>setPageRange(e.target.value)} placeholder="Example: 1,2"/><small>দুটি আলাদা পৃষ্ঠা কমা দিয়ে লিখুন। যেমন 1,2 — Page 1 উপরে, Page 2 নিচে থাকবে।</small></label>}
     {active==='split'&&<label className="range-field">Pages to extract <input value={pageRange} onChange={e=>setPageRange(e.target.value)} placeholder="Example: 1-3,5,8-10"/><small>কমা দিয়ে আলাদা পৃষ্ঠা, অথবা 1-3 এর মতো range লিখুন।</small></label>}
-    <div className="actions"><button className="primary" onClick={process} disabled={busy}>{busy?<RefreshCw className="spin" size={17}/>:<Download size={17}/>} {busy?'Processing…':active==='info'?'Read PDF details':active==='ocr'?'Recognize text':'Process & download'}</button><button className="secondary" onClick={reset}>Clear</button></div>
+    <div className="actions"><button className="primary" onClick={process} disabled={busy}>{busy?<RefreshCw className="spin" size={17}/>:<Download size={17}/>} {busy?'Processing…':active==='info'?'Read PDF details':active==='ocr'?'Recognize text':active==='stack2'?'Combine two pages':'Process & download'}</button><button className="secondary" onClick={reset}>Clear</button></div>
     {notice&&<div className="notice">{notice}</div>}
     {ocrText&&<div className="ocr-result"><div className="result-head"><b>হুবহু OCR Result — বাংলা / English</b><div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button className="secondary" onClick={async()=>{try{await navigator.clipboard.writeText(ocrText);setNotice('OCR-এ পাওয়া লেখা অপরিবর্তিতভাবে কপি হয়েছে।');}catch{const box=document.querySelector('.ocr-result textarea');if(box){box.focus();box.select();setNotice('লেখা সিলেক্ট করা হয়েছে—Copy চাপুন।');}}}}>Copy text</button></div></div><textarea value={ocrText} onChange={e=>setOcrText(e.target.value)} rows={8}/><small>OCR-এ ভুল থাকলে এখানে ঠিক করে তারপর Copy করুন।</small></div>}
    </> }</section>
