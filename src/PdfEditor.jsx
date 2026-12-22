@@ -17,11 +17,36 @@ const adjustCoverColor = (hex, tone = 100) => {
   return '#' + channels.map(v => v.toString(16).padStart(2, '0')).join('');
 };
 
+function PdfPageThumbnail({ pdfDoc, pageNumber, onSelect }) {
+  const canvasRef = useRef(null);
+  useEffect(() => {
+    let live = true;
+    const render = async () => {
+      if (!pdfDoc || !canvasRef.current) return;
+      try {
+        const page = await pdfDoc.getPage(pageNumber);
+        const base = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({ scale: Math.min(0.42, 340 / base.width) });
+        const canvas = canvasRef.current;
+        const ratio = Math.min(2, window.devicePixelRatio || 1);
+        canvas.width = Math.ceil(viewport.width * ratio);
+        canvas.height = Math.ceil(viewport.height * ratio);
+        canvas.style.width = viewport.width + 'px';
+        canvas.style.height = viewport.height + 'px';
+        await page.render({ canvasContext: canvas.getContext('2d', { alpha: false }), viewport, transform: [ratio, 0, 0, ratio, 0, 0], intent: 'display' }).promise;
+      } catch (err) { if (live && canvasRef.current) { const ctx = canvasRef.current.getContext('2d'); if (ctx) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 340, 440); ctx.fillStyle = '#b91c1c'; ctx.fillText('Preview unavailable', 12, 24); } } }
+    };
+    render();
+    return () => { live = false; };
+  }, [pdfDoc, pageNumber]);
+  return <button type='button' onClick={() => onSelect(pageNumber)} style={{display:'flex',flexDirection:'column',alignItems:'center',gap:7,padding:8,border:'2px solid #796df2',borderRadius:10,background:'#fff',color:'#222',maxWidth:'100%',cursor:'pointer'}}><canvas ref={canvasRef} style={{display:'block',maxWidth:'100%',height:'auto'}}/><span style={{fontSize:12,fontWeight:700}}>Page {pageNumber} · Edit</span></button>;
+}
 export default function PdfEditor() {
   const [file, setFile] = useState(null);
   const [pdfBytes, setPdfBytes] = useState(null);
   const [pdfDoc, setPdfDoc] = useState(null);
   const [pageCount, setPageCount] = useState(0);
+  const [showAllPages, setShowAllPages] = useState(false);
   const [page, setPage] = useState(1);
   const [scale, setScale] = useState(1);
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
@@ -859,7 +884,14 @@ export default function PdfEditor() {
         <small>নোট: Apply করলে নির্বাচিত পুরোনো লেখার জায়গায় আগে Background রঙের কভার বসবে, তারপর নতুন লেখা আলাদা editable text হিসেবে যোগ হবে। একরঙা পেছনে এটি ভালো কাজ করে; ছবি/প্যাটার্নযুক্ত পেছনের অংশ স্বয়ংক্রিয়ভাবে হুবহু ফিরিয়ে আনা যায় না।</small>
       </div>}
       <input ref={imageRef} type="file" accept="image/png,image/jpeg" hidden onChange={e=>addImage(e.target.files?.[0])}/>
-      <div className="pdf-page-controls"><button onClick={()=>setPage(p=>Math.max(1,p-1))} disabled={page<=1}><ChevronLeft size={17}/></button><span>Page {page} / {pageCount}</span><button onClick={()=>setPage(p=>Math.min(pageCount,p+1))} disabled={page>=pageCount}><ChevronRight size={17}/></button><i/><button onClick={()=>setScale(s=>Math.max(.55,s-.1))}><ZoomOut size={16}/></button><span>{Math.round(scale*100)}%</span><button onClick={()=>setScale(s=>Math.min(1.8,s+.1))}><ZoomIn size={16}/></button></div>
+      <div className="pdf-page-controls"><button onClick={()=>setPage(p=>Math.max(1,p-1))} disabled={page<=1}><ChevronLeft size={17}/></button><span>Page {page} / {pageCount}</span><button onClick={()=>setPage(p=>Math.min(pageCount,p+1))} disabled={page>=pageCount}><ChevronRight size={17}/></button><i/><button onClick={()=>setScale(s=>Math.max(.55,s-.1))}><ZoomOut size={16}/></button><span>{Math.round(scale*100)}%</span><button onClick={()=>setScale(s=>Math.min(1.8,s+.1))}><ZoomIn size={16}/></button><button type="button" onClick={()=>setShowAllPages(v=>!v)} style={{marginLeft:8,whiteSpace:"nowrap"}}>{showAllPages?"Close All Pages":"All Pages View"}</button></div>
+      {showAllPages && <section className="pdf-all-pages-view" style={{display:"flex",flexDirection:"column",alignItems:"center",gap:14,padding:12,margin:"10px 0 16px",border:"1px solid #796df2",borderRadius:12,background:"#8881"}}>
+        <b>All Pages · {pageCount} pages (উপরে-নিচে)</b>
+        <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:16,width:"100%"}}>
+          {Array.from({length:pageCount},(_,index)=><PdfPageThumbnail key={index+1} pdfDoc={pdfDoc} pageNumber={index+1} onSelect={number=>{setPage(number);setShowAllPages(false);setSelected(null);setOriginalSelected(null);setPanOffset({x:0,y:0});}}/>)}
+        </div>
+        <small>যে পৃষ্ঠা সম্পাদনা করতে চান সেটিতে ট্যাপ করুন। আগের সব PDF Editor টুল সেই পৃষ্ঠায় কাজ করবে।</small>
+      </section>}
       <div className="pdf-canvas-scroll" ref={scrollRef} style={{touchAction:['pan','cover','select'].includes(tool) ? 'none' : 'pan-x pan-y'}} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}><div className="pdf-page-wrap" ref={wrapRef} style={{transform:`translate(${panOffset.x}px, ${panOffset.y}px)`}}>
         <canvas ref={canvasRef}/>
         {tool==='select' && originalTextItems.map(it => <button
