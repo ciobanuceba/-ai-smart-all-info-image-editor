@@ -43,6 +43,7 @@ export default function PdfEditor() {
   const [downloadUrl, setDownloadUrl] = useState('');
   const [downloadName, setDownloadName] = useState('edited.pdf');
   const [editedPdfBytes, setEditedPdfBytes] = useState(null);
+  const [cropMargins, setCropMargins] = useState({ left: 0, top: 0, right: 0, bottom: 0 });
   const [drag, setDrag] = useState(null);
   const [clipboard, setClipboard] = useState(null);
   const [originalTextItems, setOriginalTextItems] = useState([]);
@@ -491,6 +492,38 @@ export default function PdfEditor() {
     img.src = dataUrl;
   };
 
+  const applyImageCrop = async () => {
+    const found = items.find(it => it.id === selected && it.type === 'image');
+    if (!found) return;
+    const { left, top, right, bottom } = cropMargins;
+    if (left + right >= 90 || top + bottom >= 90) {
+      setMessage('Crop-এর দুই পাশের যোগফল ৯০%-এর কম রাখুন।');
+      return;
+    }
+    try {
+      const img = new Image();
+      img.src = found.dataUrl;
+      await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = reject; });
+      const sx = Math.round(img.naturalWidth * left / 100);
+      const sy = Math.round(img.naturalHeight * top / 100);
+      const sw = Math.max(1, Math.round(img.naturalWidth * (100 - left - right) / 100));
+      const sh = Math.max(1, Math.round(img.naturalHeight * (100 - top - bottom) / 100));
+      const canvas = document.createElement('canvas');
+      canvas.width = sw; canvas.height = sh;
+      canvas.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+      const dataUrl = canvas.toDataURL('image/png');
+      const pageW = pageSize.current.width || 612;
+      const pageH = pageSize.current.height || 792;
+      const h = found.w * (sh / sw) * (pageW / pageH);
+      const next = items.map(it => it.id === found.id ? { ...it, dataUrl, mime: 'image/png', h: clamp(h, 0.01, 1 - it.y) } : it);
+      remember(next);
+      setCropMargins({ left: 0, top: 0, right: 0, bottom: 0 });
+      setMessage('ছবির Crop Apply হয়েছে। এখন সরাতে বা সাইজ বদলাতে পারবেন।');
+    } catch {
+      setMessage('ছবিটি Crop করা যায়নি।');
+    }
+  };
+
   const deleteSelected = () => {
     if (!selected) return;
     remember(items.filter(it => it.id !== selected)); setSelected(null);
@@ -746,7 +779,7 @@ export default function PdfEditor() {
         <button className={tool==='oval-cover'?'chosen':''} onClick={()=>setTool('oval-cover')}>◯ Oval Cover</button>
         <button className={tool==='copy-area'?'chosen':''} onClick={()=>{setTool('copy-area');setMessage('PDF-এর যেকোনো লেখা বা ছবির অংশের ওপর আঙুল দিয়ে টেনে নির্বাচন করুন।')}}><Copy size={16}/> Copy PDF Area</button>
         <button className={tool==='text'?'chosen':''} onClick={()=>{setTool('text');setOriginalSelected(null);setOriginalTextValue('');setMessage('নতুন লেখা যোগ করার মোড চালু। লেখা লিখে PDF-এর যেকোনো জায়গায় ট্যাপ করুন।');}}><Type size={16}/> Add text</button>
-        <button className={tool==='image'?'chosen':''} onClick={()=>setTool('image')}><ImagePlus size={16}/> Add image</button>
+        <button className={tool==='image'?'chosen':''} onClick={()=>setTool('image')}><ImagePlus size={16}/> Add extra image</button>
         <button type="button" onClick={()=>setShowSignaturePad(v=>!v)}>✍️ Draw Signature</button>
         <button type="button" onClick={recognizeImageText} disabled={ocrBusy}>{ocrBusy ? 'ছবি পড়া হচ্ছে…' : 'ছবির লেখা খুঁজুন (OCR)'}</button>
         <button type="button" onClick={async()=>{if(!ocrText.trim())return;try{await navigator.clipboard.writeText(ocrText);setMessage('OCR থেকে পাওয়া বাংলা/ইংরেজি লেখা কপি হয়েছে।');}catch{const area=document.querySelector('[data-ocr-text]');if(area){area.focus();area.select();setMessage('লেখা সিলেক্ট হয়েছে—Copy চাপুন।');}}}} disabled={!ocrText.trim()}>OCR লেখা Copy</button>
@@ -839,6 +872,14 @@ export default function PdfEditor() {
           <button type="button" onClick={()=>changeSelectedImageSize(-0.015)} aria-label="Make image smaller">−</button>
           <button type="button" onClick={()=>changeSelectedImageSize(0.015)} aria-label="Make image bigger">＋</button>
           <span>কোণার গোল হ্যান্ডেল ধরেও আকার বদলান</span>
+        </div>
+        <div className="pdf-image-crop" style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8,margin:'8px 0',padding:10,border:'1px solid #8885',borderRadius:10}}>
+          <b style={{gridColumn:'1 / -1'}}>Crop image (কেটে বাদ দিন)</b>
+          {['left','top','right','bottom'].map(side=><label key={side} style={{display:'grid',gap:3,fontSize:12}}>{side==='left'?'বাম':side==='top'?'উপর':side==='right'?'ডান':'নিচ'} {cropMargins[side]}%
+            <input type="range" min="0" max="45" value={cropMargins[side]} onChange={e=>setCropMargins(old=>({...old,[side]:Number(e.target.value)}))}/>
+          </label>)}
+          <button type="button" onClick={()=>setCropMargins({left:0,top:0,right:0,bottom:0})}>Reset crop</button>
+          <button type="button" onClick={applyImageCrop} disabled={!Object.values(cropMargins).some(v=>v>0)}>Apply Crop</button>
         </div>
       </>}
       {selectedItem.type === 'cover' && <>
