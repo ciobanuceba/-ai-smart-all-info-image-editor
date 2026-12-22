@@ -57,6 +57,7 @@ export default function PdfEditor() {
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrText, setOcrText] = useState('');
   const canvasRef = useRef(null);
+  const nextCanvasRef = useRef(null);
   const wrapRef = useRef(null);
   const scrollRef = useRef(null);
   const activePointers = useRef(new Map());
@@ -119,6 +120,28 @@ export default function PdfEditor() {
     render();
     return () => { live = false; };
   }, [pdfDoc, page, scale]);
+
+  useEffect(() => {
+    let live = true;
+    const renderNextPage = async () => {
+      if (!pdfDoc || !nextCanvasRef.current || page >= pageCount) return;
+      try {
+        const pdfPage = await pdfDoc.getPage(page + 1);
+        const viewport = pdfPage.getViewport({ scale });
+        const canvas = nextCanvasRef.current;
+        const outputScale = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+        canvas.width = Math.ceil(viewport.width * outputScale);
+        canvas.height = Math.ceil(viewport.height * outputScale);
+        canvas.style.width = viewport.width + 'px';
+        canvas.style.height = viewport.height + 'px';
+        await pdfPage.render({ canvasContext: canvas.getContext('2d', { alpha: false }), viewport, transform: [outputScale, 0, 0, outputScale, 0, 0], intent: 'display' }).promise;
+      } catch (err) {
+        if (live) setMessage('পরের PDF পৃষ্ঠাটি দেখানো যায়নি।');
+      }
+    };
+    renderNextPage();
+    return () => { live = false; };
+  }, [pdfDoc, page, pageCount, scale]);
 
   const remember = (next) => {
     setHistory(old => [...old.slice(-29), items]);
@@ -859,7 +882,15 @@ export default function PdfEditor() {
         />)}
         {pageItems.map(it => <div key={it.id} className={'pdf-overlay '+(it.type==='image'?'pdf-overlay-image ':'')+(selected===it.id && it.type!=='text'?'is-selected':'')} style={{left:(it.x*100)+'%',top:(it.y*100)+'%',width:(it.w*100)+'%',height:(it.h*100)+'%',background:(it.type==='cover'||it.type==='oval-cover')?adjustCoverColor(it.color || '#ffffff', it.tone ?? 100):'transparent',borderRadius:it.type==='oval-cover'?'50%':0,boxShadow:(it.type==='cover'||it.type==='oval-cover')&&it.feather?`0 0 ${it.feather}px ${Math.max(1,it.feather/2)}px ${adjustCoverColor(it.color || '#ffffff', it.tone ?? 100)}`:'none',border:'none',padding:it.type==='image'?0:2,color:'#111',fontSize:Math.max(1,(it.fontSize || 18)*scale*.72)+'px',fontWeight:it.bold?'700':'400',fontStyle:it.italic?'italic':'normal',textDecoration:it.underline?'underline':'none',fontFamily:it.fontFamily || 'Arial',color:it.color || '#111111',whiteSpace:'pre',lineHeight:1.25,position:'absolute',zIndex:4,pointerEvents:'auto',boxSizing:'border-box',overflow:'visible'}}>{it.type==='text'?(it.shape==='curved'?<svg viewBox="0 0 1000 1000" width="100%" height="100%" style={{overflow:'visible'}}><defs><path id={'curve-'+it.id} d="M 110,500 A 390,390 0 1,1 890,500"/></defs><text fill={it.color||'#111111'} fontSize={Math.max(18,(it.fontSize||18)*2.4)} fontWeight={it.bold?'700':'400'} fontStyle={it.italic?'italic':'normal'} textAnchor="middle" fontFamily={it.fontFamily||'Arial'}><textPath href={'#curve-'+it.id} startOffset="50%">{it.text}</textPath></text></svg>:it.text):it.type==='image'?<img src={it.dataUrl} alt="Added image"/>:null}</div>)}
         {(drag?.kind==='cover' || drag?.kind==='copy-area')&&<div className="pdf-cover-preview" style={{left:Math.min(drag.start.x,drag.current.x)*100+'%',top:Math.min(drag.start.y,drag.current.y)*100+'%',width:Math.abs(drag.current.x-drag.start.x)*100+'%',height:Math.abs(drag.current.y-drag.start.y)*100+'%',background:drag.kind==='copy-area'?'#796df244':'#ffffff88',border:'1px dashed #796df2'}}/>}
-      </div></div>
+      </div>
+      {page < pageCount && <div className="pdf-next-page-preview" style={{display:'flex',flexDirection:'column',alignItems:'center',gap:8,marginTop:16,padding:10,border:'1px solid #7775',borderRadius:10,background:'#8881'}}>
+        <div style={{fontWeight:700,fontSize:13}}>পরের পৃষ্ঠা · Page {page + 1}</div>
+        <button type="button" onClick={()=>{setPage(page + 1);setSelected(null);setOriginalSelected(null);setPanOffset({x:0,y:0});}} style={{display:'block',maxWidth:'100%',padding:0,border:'2px solid #796df2',borderRadius:4,background:'#fff',lineHeight:0,cursor:'pointer'}}>
+          <canvas ref={nextCanvasRef} style={{display:'block',maxWidth:'100%',height:'auto'}}/>
+        </button>
+        <small>এই পৃষ্ঠায় কাজ করতে ছবিটিতে ট্যাপ করুন।</small>
+      </div>}
+      </div>
       <div className="pdf-editor-hint">{tool==='pan'?'Move PDF চালু আছে: PDF পৃষ্ঠার ওপর আঙুল রেখে টানুন, পৃষ্ঠা সরবে। সম্পাদনার জন্য Select / Move চাপুন।':tool==='cover'?'আঙুল চেপে ধরে টেনে কভার আঁকুন। তৈরি হলে নিচের ডান কোণার হ্যান্ডেল টেনে আকার বদলান, মাঝখান ধরে সরান।':tool==='text'?'লেখা লিখে পৃষ্ঠায় ট্যাপ করুন।':tool==='image'?'Add image চাপুন, তারপর ছবিটি নির্বাচন করুন।':'যোগ করা লেখা/ছবি/কভার ট্যাপ করে সরান বা কপি করুন।'}</div>
       {selectedItem && <div className="pdf-selected-info">Selected: {selectedItem.type} · Page {selectedItem.page} {selectedItem.type === 'image' && <>
         <div className="pdf-image-controls" style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',margin:'10px 0'}}>
