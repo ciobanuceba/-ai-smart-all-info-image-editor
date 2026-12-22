@@ -87,12 +87,25 @@ export default function App(){
    }else if(active==='imagepdf'){
     const out=await PDFDocument.create();
     for(const f of files){
-     const bytes=await f.arrayBuffer();
-     const img=f.type==='image/png'?await out.embedPng(bytes):(f.type==='image/jpeg'||f.type==='image/jpg')?await out.embedJpg(bytes):null;
-     if(!img)throw new Error('শুধু JPG বা PNG ফাইল দিন।');
-     const page=out.addPage([img.width,img.height]);page.drawImage(img,{x:0,y:0,width:img.width,height:img.height});
+     if(!/^image\\/(png|jpeg|jpg)$/i.test(f.type))throw new Error('শুধু JPG বা PNG ফাইল দিন।');
+     const url=URL.createObjectURL(f);
+     try{
+      const source=new Image();
+      await new Promise((resolve,reject)=>{source.onload=resolve;source.onerror=()=>reject(new Error('একটি ছবি খোলা যাচ্ছে না।'));source.src=url;});
+      const canvas=document.createElement('canvas');
+      canvas.width=source.naturalWidth;canvas.height=source.naturalHeight;
+      const ctx=canvas.getContext('2d',{alpha:false});
+      ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(source,0,0,canvas.width,canvas.height);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',1));
+      if(!blob)throw new Error('ছবি PDF-এ যোগ করা যায়নি।');
+      const img=await out.embedJpg(await blob.arrayBuffer());
+      const page=out.addPage([img.width,img.height]);
+      page.drawRectangle({x:0,y:0,width:img.width,height:img.height,color:{type:'RGB',red:1,green:1,blue:1}});
+      page.drawImage(img,{x:0,y:0,width:img.width,height:img.height});
+     }finally{URL.revokeObjectURL(url);}
     }
-    download(new Blob([await out.save()],{type:'application/pdf'}),'images-to-pdf.pdf');setNotice('ছবিগুলো PDF-এ রূপান্তর হয়েছে।');
+    download(new Blob([await out.save({useObjectStreams:false})],{type:'application/pdf'}),'images-to-pdf.pdf');setNotice('ছবিগুলো সাদা ব্যাকগ্রাউন্ডে পরিষ্কারভাবে PDF করা হয়েছে।');
    }else if(active==='rotate'){
     const doc=await PDFDocument.load(await files[0].arrayBuffer());
     doc.getPages().forEach(p=>p.setRotation({angle:(p.getRotation().angle+90)%360}));
