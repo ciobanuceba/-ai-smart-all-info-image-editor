@@ -87,7 +87,7 @@ export default function App(){
    }else if(active==='imagepdf'){
     const out=await PDFDocument.create();
     for(const f of files){
-     if(!/^image\\/(png|jpeg|jpg)$/i.test(f.type))throw new Error('শুধু JPG বা PNG ফাইল দিন।');
+     if(!['image/png','image/jpeg','image/jpg'].includes(f.type.toLowerCase()))throw new Error('শুধু JPG বা PNG ফাইল দিন।');
      const url=URL.createObjectURL(f);
      try{
       const source=new Image();
