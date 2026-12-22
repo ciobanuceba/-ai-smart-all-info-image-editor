@@ -6,6 +6,7 @@ import { createWorker } from 'tesseract.js';
 import PdfEditor from './PdfEditor.jsx';
 import ImageJoinEditor from './ImageJoinEditor.jsx';
 import ImageTextDarkener from './ImageTextDarkener.jsx';
+import ImageToA4 from './ImageToA4.jsx';
 
 const tools = [
  {id:'merge',name:'Merge PDF',desc:'Combine several PDF files into one document.',icon:Files,tag:'POPULAR'},
@@ -18,6 +19,7 @@ const tools = [
  {id:'rotate',name:'Rotate PDF',desc:'Rotate every page in a PDF by 90 degrees.',icon:RefreshCw,tag:'PDF TOOL'},
  {id:'imagejoin',name:'Image Join & Crop Editor',desc:'Join multiple images, crop edges and export JPG or PNG.',icon:FileImage,tag:'NEW TOOL'},
  {id:'darktext',name:'Image Text Darkener',desc:'Make faded or colored text darker and near-black in an image.',icon:Sparkles,tag:'NEW TOOL'},
+ {id:'a4image',name:'Image to A4 PDF',desc:'Resize any image to an A4 page and download as PDF.',icon:FileImage,tag:'NEW TOOL'},
  {id:'pdfedit',name:'PDF Editor',desc:'Preview pages, cover areas, add text and images, then download.',icon:FileText,tag:'PDF EDITOR'}
 ];
 function formatReceiptOcr(raw) {
@@ -148,7 +150,7 @@ export default function App(){
   <main className="main"><header><button className="menu mobile-only" onClick={()=>setMobile(true)}><Menu/></button><div className="crumb">Workspace <span>/</span> PDF & Image tools</div><div className="header-right"><a className="admin-link" href="/admin">Admin Login</a><span className="status-dot"/> Tools ready <div className="avatar">AI</div></div></header>
    <section className="hero"><div className="eyebrow"><Sparkles size={14}/> YOUR ALL-IN-ONE DOCUMENT WORKSPACE</div><h1>Make files work <em>smarter.</em></h1><p>Merge PDFs, extract pages, convert images and recognize text in one simple workspace.</p></section>
    <section className="tool-grid">{tools.map(t=><button key={t.id} className={'tool-card '+(active===t.id?'selected':'')} onClick={()=>{setActive(t.id);reset();}}><div className="tool-top"><span className="tool-icon"><t.icon size={21}/></span><span className="tag">{t.tag}</span></div><b>{t.name}</b><p>{t.desc}</p></button>)}</section>
-   <section className="workspace">{active==='pdfedit'?<PdfEditor/>:active==='imagejoin'?<ImageJoinEditor/>:active==='darktext'?<ImageTextDarkener/>:<><div className="work-title"><div><span className="eyebrow">SELECTED TOOL</span><h2>{current.name}</h2><p>{current.desc}</p></div><span className="ready"><CheckCircle2 size={15}/> Ready</span></div>
+   <section className="workspace">{active==='pdfedit'?<PdfEditor/>:active==='imagejoin'?<ImageJoinEditor/>:active==='darktext'?<ImageTextDarkener/>:active==='a4image'?<ImageToA4/>:<><div className="work-title"><div><span className="eyebrow">SELECTED TOOL</span><h2>{current.name}</h2><p>{current.desc}</p></div><span className="ready"><CheckCircle2 size={15}/> Ready</span></div>
     <div className="dropzone" onClick={()=>picker.current?.click()}><input ref={picker} type="file" accept={accept} multiple={active==='merge'||active==='imagepdf'} onChange={choose} hidden/><div className="upload-icon"><UploadCloud size={26}/></div><b>Choose {active==='merge'?'PDF files':active==='image'||active==='ocr'?'an image':active==='imagepdf'?'image files':'a PDF file'}</b><p>Tap to browse files on your device</p><span className="file-limit">{active==='merge'?'Select two or more PDF files':active==='image'||active==='ocr'||active==='imagepdf'?'JPG and PNG images':'PDF documents supported'}</span></div>
     {files.length>0&&<div className="file-list">{files.map((f,i)=><div className="file-row" key={i}><FileText size={18}/><span>{f.name}</span><small>{(f.size/1024/1024).toFixed(2)} MB</small><button className="remove" onClick={()=>setFiles(old=>old.filter((_,n)=>n!==i))}><Trash2 size={15}/></button></div>)}</div>}
     {active==='stack2'&&<label className="range-field">যে দুটি পৃষ্ঠা একসঙ্গে বসাবেন <input value={pageRange} onChange={e=>setPageRange(e.target.value)} placeholder="Example: 1,2"/><small>দুটি আলাদা পৃষ্ঠা কমা দিয়ে লিখুন। যেমন 1,2 — Page 1 উপরে, Page 2 নিচে থাকবে।</small></label>}
